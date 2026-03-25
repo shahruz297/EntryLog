@@ -1,0 +1,201 @@
+{% extends "bureau/base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div class="section-title mb-0">Все проекты</div>
+  <div class="d-flex gap-2">
+    <a href="{% url 'archived_projects' %}" class="btn-apple-outline" style="padding:8px 16px; border-radius:14px; font-size:14px;">
+      <i class="ph-bold ph-archive"></i> История
+    </a>
+    <button class="btn-apple" data-bs-toggle="modal" data-bs-target="#createProjectModal">
+      <i class="ph-fill ph-plus-circle me-1"></i> Новый проект
+    </button>
+  </div>
+</div>
+
+<div class="card-premium">
+  <div class="table-scroll">
+    <table class="table-premium">
+      <thead>
+        <tr>
+          <th style="width:25%;">Проект</th>
+          <th style="width:20%;">Ответственный</th>
+          <th style="width:15%;">Дедлайн</th>
+          <th style="width:15%;">Прогресс</th>
+          <th style="width:10%;">Статус</th>
+          <th style="width:15%; text-align:right; padding-right:24px;">Текущий этап</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for proj in projects %}
+        <tr>
+          <td>
+            <div style="font-weight:500;font-size:14px;">{{ proj.name }}</div>
+            {% if proj.description %}<div style="font-size:12px;color:var(--text-secondary);">{{ proj.description }}</div>{% endif %}
+            {% if proj.price > 0 %}<div style="font-size:12px;color:var(--accent);margin-top:2px;font-weight:500;">{{ proj.price|floatformat:0 }} ₸</div>{% endif %}
+          </td>
+          <td>
+            {% if proj.responsible %}
+            <div class="d-flex align-items-center gap-2">
+              <div class="avatar avatar-sm" data-empid="{{ proj.responsible.id }}">{{ proj.responsible.get_initials }}</div>
+              <span style="font-size:13px;">{{ proj.responsible.full_name }}</span>
+            </div>
+            {% else %}<span style="color:var(--text-tertiary);">—</span>{% endif %}
+          </td>
+          <td>
+            <span style="font-size:13px;{% if proj.is_overdue %}color:var(--danger);font-weight:600;{% endif %}">
+              {{ proj.deadline|date:"j м" }}
+              {% if proj.days_until_deadline >= 0 and proj.status != 'completed' %}
+              <span style="font-size:11px;color:var(--text-tertiary);">{{ proj.days_until_deadline }} дн</span>
+              {% elif proj.is_overdue %}⚠️{% endif %}
+            </span>
+          </td>
+          <td style="min-width:120px;">
+            <div class="d-flex align-items-center gap-2">
+              <div class="progress-bar-custom" style="width:80px;">
+                <div class="progress-fill {% if proj.progress >= 70 %}fill-green{% elif proj.progress >= 40 %}fill-orange{% else %}fill-red{% endif %}"
+                     style="width:{{ proj.progress }}%"></div>
+              </div>
+              <span style="font-size:12px;font-weight:600;">{{ proj.progress }}%</span>
+            </div>
+          </td>
+          <td>
+            {% if proj.status == 'in_progress' %}<span class="badge-status" style="font-size:13px;padding:6px 12px;background:rgba(217, 119, 6, 0.1);color:#d97706;">В работе</span>
+            {% elif proj.status == 'review' %}<span class="badge-status" style="font-size:13px;padding:6px 12px;background:rgba(0,113,227,0.1);color:var(--accent);">На проверке</span>
+            {% elif proj.status == 'completed' %}<span class="badge-status" style="font-size:13px;padding:6px 12px;background:rgba(52,199,89,0.1);color:var(--success);">Завершён</span>{% endif %}
+          </td>
+          <td style="min-width:140px; text-align:right; padding-right:24px;">
+            {% with stage=proj.current_stage %}
+            {% if stage %}
+            <span style="display:inline-block;padding:6px 14px;border-radius:20px;font-size:12.5px;font-weight:500;
+                         background:{% if stage.is_completed %}rgba(52,199,89,0.1){% else %}rgba(0,113,227,0.08){% endif %};
+                         color:{% if stage.is_completed %}var(--success){% else %}var(--accent){% endif %};
+                         text-decoration:{% if stage.is_completed %}line-through{% else %}none{% endif %};">
+              {{ stage.name }}
+            </span>
+            {% else %}
+            <span style="font-size:12px;color:var(--text-tertiary);">—</span>
+            {% endif %}
+            {% endwith %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:32px;">Нет проектов</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Create Modal -->
+<div class="modal fade" id="createProjectModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <form method="post" id="create-proj-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create">
+        <div class="modal-header">
+          <h5 class="modal-title" style="font-weight:600;">Новый проект</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label" style="font-size:13px;font-weight:500;">Название *</label>
+            <input type="text" name="name" class="form-apple" required placeholder='Жилой комплекс "Нур"'>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" style="font-size:13px;font-weight:500;">Описание / подзадача</label>
+            <input type="text" name="description" class="form-apple" placeholder="Финальные чертежи">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" style="font-size:13px;font-weight:500;">Стоимость проекта (₸)</label>
+            <input type="number" name="price" class="form-apple" placeholder="100000" min="0" step="0.01">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" style="font-size:13px;font-weight:500;">Ответственный</label>
+            <select name="responsible" class="form-apple">
+              <option value="">— Не назначен —</option>
+              {% for emp in employees %}
+              <option value="{{ emp.id }}">{{ emp.full_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" style="font-size:13px;font-weight:500;">Дедлайн *</label>
+            <input type="date" name="deadline" class="form-apple" required>
+          </div>
+
+          <!-- Dynamic stages -->
+          <div class="mb-2">
+            <label class="form-label" style="font-size:13px;font-weight:500;">Этапы проекта</label>
+            <div id="stages-container">
+              <!-- stages added dynamically -->
+            </div>
+            <button type="button" class="btn-apple-outline mt-2" id="add-stage-btn" style="font-size:13px;padding:6px 14px;" onclick="addStageField()">
+              <i class="ph-bold ph-plus"></i> Добавить этап
+            </button>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-apple-outline" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" class="btn-primary-apple">Создать проект</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Colors are already applied by base.html applyAvatarColors()
+
+
+  let stageCount = 0;
+  function addStageField() {
+    try {
+      stageCount++;
+      const container = document.getElementById('stages-container');
+      if (!container) return;
+      
+      const div = document.createElement('div');
+      div.className = 'd-flex gap-2 mt-2 align-items-center';
+      div.id = 'stage-row-' + stageCount;
+      div.innerHTML =
+        '<span style="min-width:20px;font-size:12px;color:var(--text-tertiary);font-weight:600;">' + stageCount + '.</span>' +
+        '<input type="text" name="stage_name[]" class="form-apple" placeholder="Название этапа" style="flex:1;" required>' +
+        '<button type="button" onclick="removeStage(' + stageCount + ')" style="background:none;border:none;color:var(--danger);font-size:18px;cursor:pointer;padding:0 8px;flex-shrink:0;">' +
+          '<i class="ph-fill ph-x-circle"></i>' +
+        '</button>';
+      container.appendChild(div);
+    } catch (e) {
+      console.error(e);
+      alert("Ошибка при добавлении этапа: " + e.message);
+    }
+  }
+  
+  // Make it global for inline onclick
+  window.addStageField = addStageField;
+
+  function removeStage(id) {
+    const el = document.getElementById('stage-row-' + id);
+    if (el) el.remove();
+  }
+  window.removeStage = removeStage;
+
+  // Run modal initial add without waiting for DOMContentLoaded
+  const createModal = document.getElementById('createProjectModal');
+  if (createModal) {
+    createModal.addEventListener('show.bs.modal', function () {
+      setTimeout(function() {
+        const container = document.getElementById('stages-container');
+        if (container && container.children.length === 0) {
+          addStageField();
+        }
+      }, 50);
+    });
+  }
+</script>
+{% endblock %}
+

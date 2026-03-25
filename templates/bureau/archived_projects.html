@@ -1,0 +1,52 @@
+{% extends 'bureau/base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <div class="d-flex align-items-center gap-3">
+    <a href="{{ back_url }}" class="btn-apple-outline" style="padding:6px 12px; border-radius:10px;">
+      <i class="ph-bold ph-arrow-left"></i> Назад
+    </a>
+    <h2 class="section-title mb-0" style="font-size:22px;">История проектов (Архив)</h2>
+  </div>
+</div>
+
+<div class="row g-3">
+  {% for proj in projects %}
+  <div class="col-md-6 col-lg-4">
+    <div class="card-premium h-100 d-flex flex-column" style="padding:20px;">
+      <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
+        <div style="font-weight:650;font-size:16px;color:var(--text-primary);line-height:1.3;">{{ proj.name }}</div>
+        <span style="font-size:12px;padding:4px 10px;background:rgba(52,199,89,0.1);color:var(--success);border-radius:20px;font-weight:600;white-space:nowrap;">
+          <i class="ph-fill ph-check-circle"></i> Завершён
+        </span>
+      </div>
+      {% if proj.description %}
+      <div style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">{{ proj.description }}</div>
+      {% else %}
+      <div style="margin-bottom:16px;"></div>
+      {% endif %}
+      
+      <div class="d-flex flex-column gap-2 mt-auto pt-3" style="border-top:1px solid var(--border);">
+        {% if proj.responsible %}
+        <div style="font-size:13px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
+          <i class="ph-fill ph-user" style="color:var(--accent);font-size:16px;"></i> 
+          <span><span style="font-weight:500;color:var(--text-primary);">Ответственный:</span> {{ proj.responsible.full_name }}</span>
+        </div>
+        {% endif %}
+        <div style="font-size:13px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
+          <i class="ph-fill ph-calendar-check" style="color:var(--success);font-size:16px;"></i> 
+          <span><span style="font-weight:500;color:var(--text-primary);">Отправлен в архив:</span> {{ proj.updated_at|date:"d.m.Y" }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% empty %}
+  <div class="col-12">
+    <div class="card-premium text-center p-5" style="color:var(--text-secondary);">
+      <i class="ph-fill ph-archive" style="font-size:48px;color:var(--border);margin-bottom:16px;"></i>
+      <div style="font-size:16px;font-weight:500;color:var(--text-primary);">История пуста</div>
+      <div style="font-size:14px;margin-top:4px;">Здесь будут отображаться полностью завершенные проекты, отправленные в архив.</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

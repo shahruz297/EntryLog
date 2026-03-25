@@ -1,0 +1,669 @@
+{% extends "bureau/base.html" %}
+{% block extra_head %}
+<style>
+  .emp-header-card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+  .emp-header-info { flex: 1; min-width: 180px; }
+  .emp-header-info h2 {
+    font-size: 22px; font-weight: 700;
+    color: var(--text-primary); letter-spacing: -0.3px;
+    margin-bottom: 4px;
+  }
+  .emp-header-info .pos {
+    font-size: 14px; color: var(--text-secondary);
+    margin-bottom: 8px;
+  }
+  .emp-meta { display: flex; gap: 14px; flex-wrap: wrap; }
+  .emp-meta-item { font-size: 13px; color: var(--text-secondary); display:flex; align-items:center; gap:5px; }
+
+  .mini-stat { text-align: center; }
+  .mini-stat .ms-val { font-size: 26px; font-weight: 700; color: var(--text-primary); letter-spacing:-0.5px; }
+  .mini-stat .ms-lbl { font-size: 11px; color: var(--text-secondary); font-weight:500; margin-top:3px; }
+
+  .ring-wrap {
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+  }
+  .ring-svg { }
+  .ring-track { fill: none; stroke: var(--border); stroke-width: 7; }
+  .ring-fill  { fill: none; stroke-width: 7; stroke-linecap: round;
+    transition: stroke-dashoffset 0.7s ease; transform: rotate(-90deg); transform-origin: 50% 50%; }
+  .ring-label { font-size: 15px; font-weight: 700; fill: var(--text-primary); text-anchor: middle; dominant-baseline: central; }
+  .ring-sub   { font-size: 10px; fill: var(--text-secondary); text-anchor: middle; dominant-baseline: central; }
+
+  .month-filter { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .month-filter form { display:flex; gap:8px; align-items:center; }
+  .month-filter select { background: var(--card-bg); color: var(--text-primary); border: 1.5px solid var(--border); border-radius: 10px; padding: 6px 12px; font-size: 13px; font-family: inherit; outline:none; }
+
+  .timeline-entry {
+    display: flex; align-items: flex-start; gap: 14px; padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .timeline-entry:last-child { border-bottom: none; }
+  .tl-dot {
+    width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; margin-top: 5px;
+  }
+  .tl-date { font-size: 12px; color: var(--text-secondary); min-width: 90px; }
+  .tl-body { flex: 1; }
+  .tl-main { font-size: 14px; font-weight: 500; color: var(--text-primary); }
+  .tl-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+  @media (max-width:600px) {
+    .emp-header-card { flex-direction: column; text-align: center; }
+    .emp-meta { justify-content: center; }
+  }
+
+  /* Circular camera modal */
+  .cam-modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+    backdrop-filter: blur(8px); z-index: 999; align-items: center; justify-content: center;
+  }
+  .cam-modal-overlay.active { display: flex; }
+  .cam-modal-box {
+    background: var(--card-bg); border-radius: 28px; padding: 28px 28px 24px;
+    max-width: 380px; width: 90%; box-shadow: 0 24px 64px rgba(0,0,0,0.4);
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+    animation: popUp 0.25s ease;
+  }
+  @keyframes popUp { from { transform: scale(0.88); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .cam-modal-title { font-size: 16px; font-weight: 650; color: var(--text-primary); text-align: center; line-height: 1.3; }
+  .cam-circle-wrap {
+    position: relative; width: 240px; height: 240px; border-radius: 50%; overflow: hidden;
+    border: 4px solid var(--accent); box-shadow: 0 0 0 6px rgba(0,113,227,0.18); background: #000; flex-shrink: 0;
+  }
+  #camera-feed { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #snap-canvas { display: none; }
+  .cam-snap-overlay {
+    display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.45);
+    align-items: center; justify-content: center; font-size: 40px; border-radius: 50%;
+  }
+  .cam-snap-overlay.show { display: flex; }
+  .cam-btn-row { display: flex; gap: 10px; width: 100%; }
+  .cam-btn {
+    flex: 1; padding: 11px; border-radius: 14px; border: none; font-size: 14px; font-weight: 600;
+    cursor: pointer; font-family: inherit; transition: all 0.2s;
+  }
+  .cam-btn-confirm { background: var(--accent); color: #fff; }
+  .cam-btn-confirm:hover { opacity: 0.85; }
+  .cam-btn-retake { background: var(--border); color: var(--text-primary); }
+  .cam-btn-retake:hover { opacity: 0.75; }
+  .cam-btn-cancel { background: transparent; border: 1.5px solid var(--border) !important; color: var(--text-secondary); }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Back -->
+{% if user.is_superuser %}
+<div class="mb-3">
+  <a href="/attendance/" class="btn-apple-outline" style="font-size:13px;padding:6px 14px;">
+    <i class="ph-bold ph-arrow-left"></i> Назад
+  </a>
+</div>
+{% endif %}
+
+<!-- Header card -->
+<div class="emp-header-card">
+  <div class="avatar avatar-xl" data-empid="{{ employee.id }}" style="font-size:24px;">
+    {{ employee.get_initials }}
+  </div>
+  <div class="emp-header-info">
+    <h2>{{ employee.full_name }}</h2>
+    <div class="pos">{{ employee.get_position_display }}</div>
+    <div class="emp-meta">
+      {% if employee.phone %}
+      <span class="emp-meta-item"><i class="ph-fill ph-phone"></i> {{ employee.phone }}</span>
+      {% endif %}
+      {% if employee.email %}
+      <span class="emp-meta-item"><i class="ph-fill ph-envelope"></i> {{ employee.email }}</span>
+      {% endif %}
+      <span class="emp-meta-item"><i class="ph-fill ph-calendar-blank"></i> С {{ employee.hire_date|date:"d.m.Y" }}</span>
+      <span class="emp-meta-item"><i class="ph-fill ph-briefcase"></i> Всего дней: {{ total_days_all }}</span>
+    </div>
+    <div style="margin-top:12px;">
+      <button class="btn-apple" style="padding:8px 16px; font-size:13px; border-radius:12px; background:var(--card-bg); border:1px solid var(--border); color:var(--text-primary); font-weight:600; display:inline-flex; align-items:center; gap:6px; box-shadow:0 2px 8px rgba(0,0,0,0.04);" data-bs-toggle="modal" data-bs-target="#rulesModal">
+        <i class="ph-fill ph-info" style="color:var(--accent); font-size:18px;"></i> Справочник штрафов и бонусов
+      </button>
+    </div>
+  </div>
+
+  <!-- Stats rings -->
+  <div class="d-flex gap-4 flex-wrap justify-content-center">
+    <!-- Attendance ring -->
+    <div class="ring-wrap" title="Процент присутствия на работе (явка)">
+      <svg class="ring-svg" width="80" height="80" viewBox="0 0 80 80">
+        <circle class="ring-track" cx="40" cy="40" r="33"/>
+        <circle class="ring-fill" cx="40" cy="40" r="33"
+          stroke="{{ attendance_pct|yesno:'#34c759,#ff3b30' }}"
+          stroke-dasharray="207.3"
+          stroke-dashoffset="{{ attendance_pct|default:0 }}"
+          id="ring-att"/>
+        <text class="ring-label" x="40" y="38">{{ attendance_pct }}%</text>
+        <text class="ring-sub" x="40" y="52">явка</text>
+      </svg>
+    </div>
+    <!-- Hours ring -->
+    <div class="ring-wrap" title="Отработанные часы">
+      <svg class="ring-svg" width="80" height="80" viewBox="0 0 80 80">
+        <circle class="ring-track" cx="40" cy="40" r="33"/>
+        <circle class="ring-fill" cx="40" cy="40" r="33"
+          stroke="#0071e3"
+          stroke-dasharray="207.3"
+          stroke-dashoffset="{{ hours_pct|default:0 }}"
+          id="ring-hrs"/>
+        <text class="ring-label" x="40" y="38">{{ hours_worked }}ч</text>
+        <text class="ring-sub" x="40" y="52">часов</text>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<!-- Month filter & Check In Actions -->
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+  <div class="month-filter">
+    <form method="get">
+    <select name="month" class="form-apple" style="width:auto;">
+      <option value="1" {% if month == 1 %}selected{% endif %}>Январь</option>
+      <option value="2" {% if month == 2 %}selected{% endif %}>Февраль</option>
+      <option value="3" {% if month == 3 %}selected{% endif %}>Март</option>
+      <option value="4" {% if month == 4 %}selected{% endif %}>Апрель</option>
+      <option value="5" {% if month == 5 %}selected{% endif %}>Май</option>
+      <option value="6" {% if month == 6 %}selected{% endif %}>Июнь</option>
+      <option value="7" {% if month == 7 %}selected{% endif %}>Июль</option>
+      <option value="8" {% if month == 8 %}selected{% endif %}>Август</option>
+      <option value="9" {% if month == 9 %}selected{% endif %}>Сентябрь</option>
+      <option value="10" {% if month == 10 %}selected{% endif %}>Октябрь</option>
+      <option value="11" {% if month == 11 %}selected{% endif %}>Ноябрь</option>
+      <option value="12" {% if month == 12 %}selected{% endif %}>Декабрь</option>
+    </select>
+    <select name="year" class="form-apple" style="width:auto;">
+      <option value="2025" {% if year == 2025 %}selected{% endif %}>2025</option>
+      <option value="2026" {% if year == 2026 %}selected{% endif %}>2026</option>
+    </select>
+    <button type="submit" class="btn-primary-apple" style="padding:7px 18px;border-radius:10px;">Применить</button>
+  </form>
+  <span style="font-size:14px;color:var(--text-secondary);">{{ month_name }} {{ year }}</span>
+</div>
+
+  {% if user.employee_profile and user.employee_profile.id == employee.id %}
+  <div class="d-flex gap-2">
+    <button onclick="handleAction('checkin')" class="btn-primary-apple" style="border-radius:20px;padding:9px 18px;">
+      <i class="ph ph-sign-in me-1"></i> Прийти
+    </button>
+    <button onclick="handleAction('checkout')" class="btn-apple-outline" style="padding:9px 18px; border-radius:20px;">
+      <i class="ph ph-sign-out me-1"></i> Уйти
+    </button>
+  </div>
+  {% endif %}
+</div>
+
+<!-- 5 mini stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Дней отработано</div>
+      <div class="stat-value">{{ days_worked }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Часов в месяце</div>
+      <div class="stat-value">{{ hours_worked }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Опозданий</div>
+      <div class="stat-value {% if lates > 0 %}danger{% endif %}">{{ lates }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Средний приход</div>
+      <div class="stat-value">{{ avg_checkin|default:"—" }}</div>
+    </div>
+  </div>
+  <div class="col-12 col-md">
+    <div class="stat-card">
+      <div class="stat-label">Средний приход (мес.)</div>
+      <div class="stat-value" style="font-size:20px;color:var(--accent);">{{ avg_income|floatformat:0 }} ₸</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- LEFT: Salary + Fines + Bonus -->
+  <div class="col-lg-4">
+    <div class="card-premium mb-3">
+      <div class="section-title" style="margin-bottom:12px;"><i class="ph-fill ph-wallet" style="color:var(--accent);margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Зарплата ({{ month_name }})</div>
+
+      {% if employee.salary_type == 'salary' or employee.salary_type == 'both' %}
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">Оклад</span>
+        <span style="font-weight:600;">{{ employee.salary|floatformat:0 }} ₸</span>
+      </div>
+      {% endif %}
+
+      {% if employee.salary_type == 'percent' or employee.salary_type == 'both' %}
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">Процент от проектов</span>
+        <span style="font-weight:600;color:var(--accent);">{{ employee.project_percent }}%</span>
+      </div>
+      {% endif %}
+
+      {% if employee.salary_type == 'percent' %}
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);font-size:12px;">Тип оплаты</span>
+        <span style="font-size:12px;background:rgba(0,113,227,0.1);color:var(--accent);padding:2px 8px;border-radius:8px;">На процент</span>
+      </div>
+      {% elif employee.salary_type == 'both' %}
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);font-size:12px;">Тип оплаты</span>
+        <span style="font-size:12px;background:rgba(0,113,227,0.1);color:var(--accent);padding:2px 8px;border-radius:8px;">Оклад + Процент</span>
+      </div>
+      {% endif %}
+
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">Штрафы</span>
+        <span style="font-weight:600;color:var(--danger);">
+          {% if fines_total %}-{{ fines_total|floatformat:0 }} ₸{% else %}—{% endif %}
+        </span>
+      </div>
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">Бонус</span>
+        <span style="font-weight:600;color:var(--success);">
+          {% if bonus_total %}+{{ bonus_total|floatformat:0 }} ₸{% else %}—{% endif %}
+        </span>
+      </div>
+      
+      {% if project_bonus_total %}
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">С проектов</span>
+        <span style="font-weight:600;color:var(--success);">+{{ project_bonus_total|floatformat:0 }} ₸</span>
+      </div>
+      {% endif %}
+      <div class="d-flex justify-content-between align-items-center mb-3" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">Ср. доход (все месяцы)</span>
+        <span style="font-weight:600;color:var(--accent);">{{ avg_income|floatformat:0 }} ₸</span>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div class="d-flex justify-content-between align-items-center">
+          <span style="font-weight:600;font-size:15px;">Итого</span>
+          <span style="font-size:20px;font-weight:700;color:var(--success);">{{ net_salary|floatformat:0 }} ₸</span>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- Fines list -->
+    {% if fines %}
+    <div class="card-premium mb-3">
+      <div class="section-title" style="margin-bottom:12px;"><i class="ph-fill ph-warning-circle" style="color:var(--danger);margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Штрафы ({{ fines.count }})</div>
+      {% for fine in fines %}
+      <div class="timeline-entry">
+        <div class="tl-dot" style="background:var(--danger);"></div>
+        <div class="tl-body">
+          <div class="tl-main">{{ fine.get_fine_type_display }}</div>
+          <div class="tl-sub">{{ fine.date|date:"d.m.Y" }} — {{ fine.amount|floatformat:0 }} ₸
+            {% if fine.reason %}<br>{{ fine.reason }}{% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- Bonuses list -->
+    {% if bonuses %}
+    <div class="card-premium">
+      <div class="section-title" style="margin-bottom:12px;"><i class="ph-fill ph-gift" style="color:var(--success);margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Бонусы ({{ bonuses.count }})</div>
+      {% for bonus in bonuses %}
+      <div class="timeline-entry">
+        <div class="tl-dot" style="background:var(--success);"></div>
+        <div class="tl-body">
+          <div class="tl-main">+{{ bonus.amount|floatformat:0 }} ₸</div>
+          <div class="tl-sub">{{ bonus.date|date:"d.m.Y" }}
+            {% if bonus.reason %} — {{ bonus.reason }}{% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+
+
+  </div>
+
+  <!-- MIDDLE: Attendance history -->
+  <div class="col-lg-4">
+    <div class="card-premium">
+      <div class="section-title"><i class="ph-fill ph-calendar-check" style="color:var(--accent);margin-right:6px;font-size:20px;vertical-align:bottom;"></i> История посещений ({{ month_name }})</div>
+      {% if attendances %}
+      <div style="max-height:520px;overflow-y:auto;">
+        {% for att in attendances %}
+        <div class="timeline-entry">
+          <div class="tl-dot" style="background:
+            {% if att.status == 'present' %}var(--success)
+            {% elif att.status == 'late' %}var(--warning)
+            {% elif att.status == 'left' %}var(--accent)
+            {% else %}var(--text-tertiary){% endif %};"></div>
+          <div class="tl-date">{{ att.date|date:"d.m, D" }}</div>
+          <div class="tl-body">
+            <div class="tl-main">
+              {% if att.check_in %}{{ att.check_in|time:"H:i" }}{% else %}—{% endif %}
+              → {% if att.check_out %}{{ att.check_out|time:"H:i" }}{% else %}—{% endif %}
+              <span style="font-size:12px;color:var(--text-secondary);">
+                ({{ att.get_hours_worked }}ч)
+              </span>
+            </div>
+            <div class="tl-sub">
+              <span class="badge-status badge-{{ att.status }}">
+                {% if att.status == 'present' %}На месте
+                {% elif att.status == 'late' %}Опоздание {{ att.late_minutes }} мин
+                {% elif att.status == 'left' %}Ушёл
+                {% else %}Отсутствует{% endif %}
+              </span>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div style="text-align:center;color:var(--text-secondary);padding:32px;">
+        <i class="ph-fill ph-calendar-x" style="font-size:28px;"></i>
+        <div style="margin-top:8px;font-size:14px;">Нет записей за {{ month_name }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- RIGHT: Projects with stages -->
+  <div class="col-lg-4">
+    <div class="card-premium">
+      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div class="section-title mb-0"><i class="ph-fill ph-folder-open" style="color:#ff9f0a;margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Проекты</div>
+        <a href="{% url 'archived_projects' %}?employee_id={{ employee.id }}" class="btn-apple-outline" style="padding:4px 12px; font-size:12px; border-radius:10px;">
+          <i class="ph-fill ph-archive"></i> История
+        </a>
+      </div>
+      {% if projects %}
+      {% for proj in projects %}
+      <div style="padding:12px 0;border-bottom:1px solid var(--border);">
+        <div class="d-flex justify-content-between align-items-start mb-1">
+          <div style="font-weight:600;font-size:14px;color:var(--text-primary);">{{ proj.name }}</div>
+          <span class="badge-status badge-{% if proj.status == 'in_progress' %}in-progress{% elif proj.status == 'review' %}review{% else %}completed{% endif %}" style="font-size:11px;margin-left:8px;">
+            {% if proj.status == 'in_progress' %}В работе{% elif proj.status == 'review' %}Проверка{% else %}Готово{% endif %}
+          </span>
+        </div>
+        {% if proj.description %}
+        <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px;">{{ proj.description }}</div>
+        {% endif %}
+        <!-- Progress bar -->
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <div class="progress-bar-custom flex-grow-1">
+            <div class="progress-fill {% if proj.progress >= 70 %}fill-green{% elif proj.progress >= 40 %}fill-orange{% else %}fill-red{% endif %}"
+                 style="width:{{ proj.progress }}%"></div>
+          </div>
+          <span style="font-size:12px;font-weight:600;color:var(--text-primary);min-width:38px;">{{ proj.progress }}%</span>
+        </div>
+        <!-- Stages -->
+        {% with stages=proj.stages.all %}
+        {% if stages %}
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          {% for stage in stages %}
+          <form method="post" style="margin:0;" action="/employee/{{ employee.id }}/?year={{ year }}&month={{ month }}"
+                onsubmit="return confirm('{% if stage.is_completed %}Отменить статус завершения?{% else %}Вы уверены, что хотите отметить этап как выполненный? Это действие серьезное и будет зафиксировано.{% endif %}');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="complete_stage">
+            <input type="hidden" name="stage_id" value="{{ stage.id }}">
+            <button type="submit" class="stage-item stage-btn {% if stage.is_completed %}completed{% endif %}">
+              {% if stage.is_completed %}
+              <i class="ph-fill ph-check-circle" style="color:var(--success);font-size:18px;flex-shrink:0;"></i>
+              {% else %}
+              <i class="ph ph-circle" style="color:var(--text-tertiary);font-size:18px;flex-shrink:0;"></i>
+              {% endif %}
+              <span class="stage-label">{{ stage.name }}</span>
+            </button>
+          </form>
+          {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+        <div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">
+          Дедлайн: {{ proj.deadline|date:"d.m.Y" }}
+          {% if proj.is_overdue %}<span style="color:var(--danger);">(просрочен)</span>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div style="text-align:center;color:var(--text-secondary);padding:32px;">
+        <i class="ph-fill ph-folder-dashed" style="font-size:28px;"></i>
+        <div style="margin-top:8px;font-size:14px;">Нет проектов</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- ═══ CIRCULAR CAMERA MODAL ═══ -->
+<div class="cam-modal-overlay" id="cam-overlay">
+  <div class="cam-modal-box">
+    <div class="cam-modal-title" id="cam-title">📷 Верификация прихода</div>
+
+    <div class="cam-circle-wrap">
+      <video id="camera-feed" autoplay playsinline muted></video>
+      <canvas id="snap-canvas"></canvas>
+      <div class="cam-snap-overlay" id="cam-snap-overlay">✅</div>
+    </div>
+
+    <div style="font-size:12px;color:var(--text-secondary);text-align:center;">
+      Смотрите в камеру и нажмите «Подтвердить»
+    </div>
+
+    <div id="cam-error-text" style="display:none;color:var(--danger);font-size:13px;text-align:center;"></div>
+
+    <div class="cam-btn-row">
+      <button class="cam-btn cam-btn-retake" onclick="retakePhoto()" id="btn-retake" style="display:none;">
+        🔄 Переснять
+      </button>
+      <button class="cam-btn cam-btn-confirm" onclick="confirmPhoto()" id="btn-confirm">
+        ✅ Подтвердить
+      </button>
+    </div>
+    <button class="cam-btn cam-btn-cancel" style="width:100%;border-radius:14px;padding:9px;" onclick="cancelCamera()">
+      Отмена
+    </button>
+  </div>
+</div>
+<!-- ═══ RULES MODAL ═══ -->
+<div class="modal fade" id="rulesModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content" style="background:var(--bg-color); border-radius:16px; border:1px solid var(--border);">
+      <div class="modal-header border-0 pb-0">
+        <h5 class="modal-title" style="font-weight:700; font-size:22px; margin-left:8px;">Справочник штрафов и бонусов</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="card-premium" style="height:100%;">
+              <div class="section-title mb-3" style="color:var(--danger);"><i class="ph-fill ph-warning-circle" style="margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Виды штрафов</div>
+              <div style="font-size:11px;font-weight:600;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Системные</div>
+              <table class="table-premium">
+                <tbody>
+                  <tr><td style="font-size:13px;">Опоздание до 30 мин</td><td style="font-weight:600;text-align:right;">2 500 ₸</td></tr>
+                  <tr><td style="font-size:13px;">Опоздание более 30 мин</td><td style="font-weight:600;text-align:right;">5 000 ₸</td></tr>
+                  <tr><td style="font-size:13px;">Прогул без уваж. причины</td><td style="font-weight:600;text-align:right;">15 000 ₸</td></tr>
+                  <tr><td style="font-size:13px;">Просрочка (до 3 дней)</td><td style="font-weight:600;text-align:right;">10 000 ₸</td></tr>
+                  <tr><td style="font-size:13px;">Просрочка (3–7 дней)</td><td style="font-weight:600;text-align:right;">20 000 ₸</td></tr>
+                  <tr><td style="font-size:13px;">Просрочка (более 7 дней)</td><td style="font-weight:600;text-align:right;">35 000 ₸</td></tr>
+                  <tr><td style="font-size:13px;">Некачественная сдача работы</td><td style="font-weight:600;text-align:right;">5 000 ₸</td></tr>
+                </tbody>
+              </table>
+              {% if custom_fine_types %}
+              <div style="font-size:11px;font-weight:600;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.5px;margin-top:12px;margin-bottom:8px;">Пользовательские</div>
+              <table class="table-premium">
+                <tbody>
+                  {% for ft in custom_fine_types %}
+                  <tr>
+                    <td style="font-size:13px;">{{ ft.name }}</td>
+                    <td style="font-weight:600;text-align:right;font-size:13px;">{{ ft.amount|floatformat:0 }} ₸</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              {% endif %}
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="card-premium" style="height:100%;">
+              <div class="section-title mb-3" style="color:var(--success)"><i class="ph-fill ph-gift" style="margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Виды бонусов</div>
+              {% if bonus_types %}
+              <table class="table-premium">
+                <tbody>
+                  {% for bt in bonus_types %}
+                  <tr>
+                    <td style="font-size:13px;">{{ bt.name }}</td>
+                    <td style="font-weight:600;text-align:right;font-size:13px;color:var(--success);">{% if bt.amount %}+{{ bt.amount|floatformat:0 }} ₸{% else %}—{% endif %}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+              {% else %}
+              <p style="font-size:13px;color:var(--text-secondary);">Видов бонусов пока нет</p>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.querySelectorAll('[data-empid]').forEach(el => {
+    const COLORS = ['#0071e3','#30b0c7','#ff9f0a','#ff3b30','#34c759','#5856d6','#ff2d55','#af52de','#007aff','#4cd964'];
+    el.style.background = COLORS[parseInt(el.dataset.empid) % COLORS.length];
+  });
+
+  // Animate rings
+  function animateRing(id, pct) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const circumference = 207.3;
+    const offset = circumference - (pct / 100) * circumference;
+    el.style.strokeDashoffset = offset;
+  }
+  setTimeout(() => {
+    animateRing('ring-att', {{ attendance_pct }});
+    animateRing('ring-hrs', {{ hours_pct }});
+  }, 100);
+
+  // ── Camera logic ──
+  let stream = null;
+  let lastPhoto = null;
+  let pendingAction = null;
+  const CSRF = '{{ csrf_token }}';
+  const EMP_ID = '{{ employee.id }}';
+
+  async function openCamera(action) {
+    pendingAction = action;
+    document.getElementById('cam-title').textContent = `📷 Верификация прихода — {{ employee.full_name }}`;
+    document.getElementById('cam-overlay').classList.add('active');
+    document.getElementById('cam-snap-overlay').classList.remove('show');
+    document.getElementById('btn-retake').style.display = 'none';
+    document.getElementById('btn-confirm').textContent = '✅ Подтвердить';
+    document.getElementById('cam-error-text').style.display = 'none';
+    lastPhoto = null;
+
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false});
+        document.getElementById('camera-feed').srcObject = stream;
+      } else {
+        throw new Error("Камера не поддерживается браузером в данном контексте (необходим HTTPS).");
+      }
+    } catch(e) {
+      console.warn("Камера недоступна:", e);
+      // Allow check-in even if no camera
+      sendCheckin(action, null);
+      stopCamera();
+    }
+  }
+
+  function stopCamera() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    document.getElementById('cam-overlay').classList.remove('active');
+  }
+
+  function retakePhoto() {
+    lastPhoto = null;
+    document.getElementById('cam-snap-overlay').classList.remove('show');
+    document.getElementById('btn-retake').style.display = 'none';
+    document.getElementById('btn-confirm').textContent = '✅ Подтвердить';
+    document.getElementById('cam-error-text').style.display = 'none';
+    if (stream) document.getElementById('camera-feed').srcObject = stream;
+  }
+
+  function confirmPhoto() {
+    const video = document.getElementById('camera-feed');
+    const canvas = document.getElementById('snap-canvas');
+    if (stream && video.videoWidth) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      lastPhoto = canvas.toDataURL('image/jpeg', 0.82);
+      document.getElementById('cam-snap-overlay').classList.add('show');
+      document.getElementById('btn-retake').style.display = 'block';
+      document.getElementById('btn-confirm').textContent = '🚀 Отправить';
+      if (lastPhoto && document.getElementById('btn-confirm').textContent === '🚀 Отправить') {
+        // Just snapped, wait to submit
+      }
+    }
+    sendCheckin(pendingAction, lastPhoto);
+    stopCamera();
+  }
+
+  function cancelCamera() {
+    stopCamera();
+  }
+
+  async function sendCheckin(action, photo) {
+    const fd = new FormData();
+    fd.append('employee_id', EMP_ID);
+    fd.append('action', action);
+    fd.append('csrfmiddlewaretoken', CSRF);
+    if (photo) fd.append('photo', photo);
+    try {
+      const resp = await fetch('/checkin/', {method:'POST', body: fd});
+      const data = await resp.json();
+      if (data.success) {
+        window.location.reload(); // reload to update timeline
+      } else {
+        alert(data.message || 'Ошибка');
+      }
+    } catch(e) {
+      alert('Ошибка соединения с сервером');
+    }
+  }
+
+  async function handleAction(action) {
+    if (action === 'checkin') {
+      await openCamera(action);
+    } else {
+      sendCheckin(action, null);
+    }
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,227 @@
+{% extends 'bureau/base.html' %}
+
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-4">
+  <div class="section-title mb-0">Сотрудники ({{ employees.count }})</div>
+  <button class="btn-primary-apple" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">
+    <i class="ph-bold ph-plus"></i> Добавить
+  </button>
+</div>
+
+<div class="card-premium p-0" style="overflow:hidden;">
+  <div class="table-scroll">
+    <table class="table-premium mb-0">
+      <thead>
+        <tr>
+          <th>Сотрудник</th>
+          <th>Должность</th>
+          <th>Телефон</th>
+          <th>Оклад / %</th>
+          <th>Статус</th>
+          <th>Действия</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for emp in employees %}
+        <tr>
+          <td>
+            <a href="{% url 'employee_detail' emp.id %}" class="emp-link">
+              <div class="d-flex align-items-center gap-3">
+                <div class="avatar avatar-sm" data-empid="{{ emp.id }}">{{ emp.get_initials }}</div>
+                <div class="emp-name" style="font-weight:600;">{{ emp.full_name }}</div>
+              </div>
+            </a>
+          </td>
+          <td style="color:var(--text-secondary);">{{ emp.get_position_display }}</td>
+          <td>{{ emp.phone|default:"-" }}</td>
+          <td style="font-weight:600;">
+            {% if emp.salary_type == 'salary' %}
+              {{ emp.salary|floatformat:0 }} ₸
+            {% elif emp.salary_type == 'percent' %}
+              <span style="color:var(--primary);">{{ emp.project_percent }}%</span>
+            {% else %}
+              {{ emp.salary|floatformat:0 }} ₸ + <span style="color:var(--primary);">{{ emp.project_percent }}%</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if emp.is_active %}
+              <span class="badge-status badge-present">Активен</span>
+            {% else %}
+              <span class="badge-status badge-absent">Уволен</span>
+            {% endif %}
+          </td>
+          <td>
+            <form method="POST" class="m-0 p-0" action="{% url 'employees' %}">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="toggle_active">
+              <input type="hidden" name="employee_id" value="{{ emp.id }}">
+              <button type="submit" class="btn btn-sm {% if emp.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" style="padding:2px 8px; font-size:12px; border-radius:12px;">
+                {% if emp.is_active %}Уволить{% else %}Восстановить{% endif %}
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="6" class="text-center py-4" style="color:var(--text-tertiary);">Сотрудников пока нет</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Add Employee -->
+<div class="modal fade" id="addEmployeeModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="POST" action="{% url 'employees' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title section-title mb-0">Новый сотрудник</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label-apple">ФИО</label>
+            <input type="text" name="full_name" class="form-apple" required placeholder="Иванов Иван">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Логин для входа</label>
+            <input type="text" name="username" class="form-apple" required placeholder="ivanov (без пробелов)">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Пароль</label>
+            <input type="text" name="password" class="form-apple" required placeholder="Пароль">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Должность</label>
+            <select name="position" class="form-apple" required>
+              {% for val, name in positions %}
+              <option value="{{ val }}">{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <!-- Тип оплаты -->
+          <div class="mb-3">
+            <label class="form-label-apple">Тип оплаты</label>
+            <div class="d-flex gap-3 mt-1">
+              <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;">
+                <input type="radio" name="salary_type" value="salary" checked 
+                       onchange="
+                         document.getElementById('salary-field').style.display='block';
+                         document.getElementById('percent-field').style.display='none';
+                         document.getElementById('percent-field').classList.add('d-none');
+                         document.getElementById('salary-inp').required=true;
+                         document.getElementById('percent-inp').required=false;
+                       " 
+                       style="accent-color:var(--primary);"> На оклад
+              </label>
+              <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;">
+                <input type="radio" name="salary_type" value="percent" 
+                       onchange="
+                         document.getElementById('salary-field').style.display='none';
+                         document.getElementById('percent-field').style.display='block';
+                         document.getElementById('percent-field').classList.remove('d-none');
+                         document.getElementById('salary-inp').required=false;
+                         document.getElementById('percent-inp').required=true;
+                       " 
+                       style="accent-color:var(--primary);"> На процент
+              </label>
+              <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;">
+                <input type="radio" name="salary_type" value="both" 
+                       onchange="
+                         document.getElementById('salary-field').style.display='block';
+                         document.getElementById('percent-field').style.display='block';
+                         document.getElementById('percent-field').classList.remove('d-none');
+                         document.getElementById('salary-inp').required=true;
+                         document.getElementById('percent-inp').required=true;
+                       " 
+                       style="accent-color:var(--primary);"> Оклад + %
+              </label>
+            </div>
+          </div>
+
+          <!-- Поле оклада (salary / both) -->
+          <div class="mb-3" id="salary-field" style="display:block;">
+            <label class="form-label-apple">Оклад (тенге)</label>
+            <input type="number" name="salary" id="salary-inp" class="form-apple" min="0" value="0">
+          </div>
+
+          <!-- Поле процента (percent / both) -->
+          <div class="mb-3 d-none" id="percent-field" style="display:none;">
+            <label class="form-label-apple">Оклад на процент (%)</label>
+            <input type="number" name="project_percent" id="percent-inp" class="form-apple" min="0" max="100" step="0.01" value="0" placeholder="например: 25">
+            <div style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Сотрудник получает этот % с каждого проекта</div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label-apple">Телефон</label>
+            <input type="text" name="phone" class="form-apple" placeholder="+7 777 000 0000">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Дата найма</label>
+            <input type="date" name="hire_date" class="form-apple">
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn-apple-outline" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" class="btn-primary-apple">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+function updateSalaryFields(type) {
+  const salaryField = document.getElementById('salary-field');
+  const percentField = document.getElementById('percent-field');
+  const salaryInp = document.getElementById('salary-inp');
+  const percentInp = document.getElementById('percent-inp');
+  
+  if (!salaryField || !percentField) return;
+
+  if (type === 'salary') {
+    salaryField.classList.remove('d-none');
+    percentField.classList.add('d-none');
+    if (salaryInp) salaryInp.required = true;
+    if (percentInp) percentInp.required = false;
+  } else if (type === 'percent') {
+    salaryField.classList.add('d-none');
+    percentField.classList.remove('d-none');
+    if (salaryInp) salaryInp.required = false;
+    if (percentInp) percentInp.required = true;
+  } else { // both
+    salaryField.classList.remove('d-none');
+    percentField.classList.remove('d-none');
+    if (salaryInp) salaryInp.required = true;
+    if (percentInp) percentInp.required = true;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  const radios = document.querySelectorAll('input[name="salary_type"]');
+  radios.forEach(r => {
+    r.addEventListener('change', function() {
+      if (this.checked) updateSalaryFields(this.value);
+    });
+  });
+  
+  // Trigger initial state
+  const checkedRadio = document.querySelector('input[name="salary_type"]:checked');
+  if (checkedRadio) updateSalaryFields(checkedRadio.value);
+});
+
+const COLORS = ['#0071e3','#30b0c7','#ff9f0a','#ff3b30','#34c759','#5856d6','#ff2d55','#af52de'];
+document.querySelectorAll('[data-empid]').forEach(el => {
+  const idStr = el.dataset.empid;
+  if (idStr && !isNaN(parseInt(idStr))) {
+    el.style.background = COLORS[parseInt(idStr) % COLORS.length];
+  }
+});
+</script>
+
+{% endblock %}
