@@ -74,9 +74,6 @@
                 {{ fine.date|date:"j.m" }}</td>
               <td>
                 <div class="d-flex align-items-center gap-1 justify-content-end">
-                  <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;" onclick="openEditFineModal({{ fine.id }}, '{{ fine.amount|floatformat:0 }}', '{{ fine.reason|escapejs }}')">
-                    <i class="ph-fill ph-pencil-simple"></i>
-                  </button>
                   <form method="post" style="margin:0;" onsubmit="return confirm('Удалить штраф?')">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete">
@@ -129,7 +126,12 @@
               <td style="font-weight:600;text-align:right;font-size:13px;">{{ st.amount|floatformat:0 }} ₸</td>
               <td style="text-align:right;">
                 <button type="button" class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
-                        onclick="openEditFineType('{{ st.code }}', '{{ st.name|escapejs }}', '{{ st.amount|floatformat:0 }}', true)">
+                        data-bs-toggle="modal" data-bs-target="#editFineTypeModal"
+                        data-ft-code="{{ st.code }}"
+                        data-ft-name="{{ st.name|escapejs }}"
+                        data-ft-amount="{{ st.amount|floatformat:0 }}"
+                        data-ft-system="true"
+                        onclick="prepareFineTypeEdit(this)">
                   <i class="ph-fill ph-pencil-simple"></i>
                 </button>
               </td>
@@ -151,7 +153,12 @@
               <td style="font-weight:600;text-align:right;font-size:13px;">{{ ft.amount|floatformat:0 }} ₸</td>
               <td style="text-align:right;">
                 <button type="button" class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
-                        onclick="openEditFineType('{{ ft.code }}', '{{ ft.name|escapejs }}', '{{ ft.amount|floatformat:0 }}', false)">
+                        data-bs-toggle="modal" data-bs-target="#editFineTypeModal"
+                        data-ft-code="{{ ft.code }}"
+                        data-ft-name="{{ ft.name|escapejs }}"
+                        data-ft-amount="{{ ft.amount|floatformat:0 }}"
+                        data-ft-system="false"
+                        onclick="prepareFineTypeEdit(this)">
                   <i class="ph-fill ph-pencil-simple"></i>
                 </button>
               </td>
@@ -234,9 +241,6 @@
                 {{ b.date|date:"j.m" }}</td>
               <td>
                 <div class="d-flex align-items-center gap-1 justify-content-end">
-                  <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;" onclick="openEditBonusModal({{ b.id }}, '{{ b.amount|floatformat:0 }}', '{{ b.reason|escapejs }}')">
-                    <i class="ph-fill ph-pencil-simple"></i>
-                  </button>
                   <form method="post" style="margin:0;" onsubmit="return confirm('Удалить бонус?')">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="delete_bonus">
@@ -287,7 +291,11 @@
               <td style="font-weight:600;text-align:right;font-size:13px;color:var(--success);">{% if bt.amount %}+{{ bt.amount|floatformat:0 }} ₸{% else %}—{% endif %}</td>
               <td style="text-align:right;">
                 <button type="button" class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
-                        onclick="openEditBonusType({{ bt.id }}, '{{ bt.name|escapejs }}', '{{ bt.amount|floatformat:0 }}')">
+                        data-bs-toggle="modal" data-bs-target="#editBonusTypeModal"
+                        data-bt-id="{{ bt.id }}"
+                        data-bt-name="{{ bt.name|escapejs }}"
+                        data-bt-amount="{{ bt.amount|floatformat:0 }}"
+                        onclick="prepareBonusTypeEdit(this)">
                   <i class="ph-fill ph-pencil-simple"></i>
                 </button>
               </td>
@@ -673,10 +681,6 @@
 
 {% block extra_js %}
 <script>
-  const COLORS = ['#0071e3','#30b0c7','#ff9f0a','#ff3b30','#34c759','#5856d6','#ff2d55','#af52de'];
-  document.querySelectorAll('[data-empid]').forEach(el => {
-    el.style.background = COLORS[parseInt(el.dataset.empid) % COLORS.length];
-  });
 
   const FINE_AMOUNTS = {{ fine_amounts|safe }};
   function updateFineAmount(type) {
@@ -711,32 +715,34 @@
     new bootstrap.Modal(document.getElementById('editBonusModal')).show();
   }
 
-  function openEditFineType(code, name, amount, isSystem) {
-    document.getElementById('edit-ft-code').value = code;
-    document.getElementById('delete-ft-code').value = code;
-    const nameInput = document.getElementById('edit-ft-name');
-    nameInput.value = name;
+  // Fine Type Edit — onclick passes button, data-bs-toggle opens modal
+  function prepareFineTypeEdit(btn) {
+    const code = btn.getAttribute('data-ft-code');
+    const name = btn.getAttribute('data-ft-name');
+    const amount = btn.getAttribute('data-ft-amount');
+    const isSystem = btn.getAttribute('data-ft-system') === 'true';
+    document.getElementById('edit-ft-code').value = code || '';
+    document.getElementById('delete-ft-code').value = code || '';
+    document.getElementById('edit-ft-name').value = name || '';
     if (isSystem) {
-      nameInput.readOnly = true;
-      nameInput.style.background = '#f5f5f7';
       document.getElementById('deleteFineTypeForm').style.display = 'none';
     } else {
-      nameInput.readOnly = false;
-      nameInput.style.background = '#fff';
       document.getElementById('deleteFineTypeForm').style.display = 'block';
     }
-    let cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
+    const cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
     document.getElementById('edit-ft-amount').value = cleanAmount;
-    new bootstrap.Modal(document.getElementById('editFineTypeModal')).show();
   }
 
-  function openEditBonusType(id, name, amount) {
-    document.getElementById('edit-bt-id').value = id;
-    document.getElementById('delete-bt-id').value = id;
-    document.getElementById('edit-bt-name').value = name;
-    let cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
+  // Bonus Type Edit — onclick passes button, data-bs-toggle opens modal
+  function prepareBonusTypeEdit(btn) {
+    const id = btn.getAttribute('data-bt-id');
+    const name = btn.getAttribute('data-bt-name');
+    const amount = btn.getAttribute('data-bt-amount');
+    document.getElementById('edit-bt-id').value = id || '';
+    document.getElementById('delete-bt-id').value = id || '';
+    document.getElementById('edit-bt-name').value = name || '';
+    const cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
     document.getElementById('edit-bt-amount').value = cleanAmount;
-    new bootstrap.Modal(document.getElementById('editBonusTypeModal')).show();
   }
 </script>
 {% endblock %}

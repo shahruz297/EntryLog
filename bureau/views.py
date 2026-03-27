@@ -689,12 +689,15 @@ def fines_view(request):
     for ft in FineType.objects.all():
         fine_amounts[ft.code] = float(ft.amount)
 
+    # Build DB name lookup for overridden system names
+    db_ft_map = {ft.code: ft for ft in FineType.objects.all()}
     system_fine_types = []
     for code, label in Fine.FINE_TYPE_CHOICES:
         if code != 'manual':
+            db_name = db_ft_map[code].name if code in db_ft_map else label
             system_fine_types.append({
                 'code': code,
-                'name': label,
+                'name': db_name,
                 'amount': fine_amounts.get(code, 0)
             })
 
@@ -823,7 +826,7 @@ def fines_view(request):
             if ft_code:
                 try:
                     ft = FineType.objects.get(code=ft_code)
-                    if name and ft_code not in [c[0] for c in Fine.FINE_TYPE_CHOICES]:
+                    if name:
                         ft.name = name
                     ft.amount = amount
                     ft.save()

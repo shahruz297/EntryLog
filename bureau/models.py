@@ -346,16 +346,17 @@ class Fine(models.Model):
     attendance = models.ForeignKey(Attendance, on_delete=models.SET_NULL, null=True, blank=True, related_name='fines', verbose_name='Запись посещаемости')
 
     def get_fine_type_display(self):
-        # First check system types
-        for code, name in self.FINE_TYPE_CHOICES:
-            if self.fine_type == code:
-                return name
-        # Then check custom types
+        # Check DB first (allows admin to override name)
         try:
             ft = FineType.objects.get(code=self.fine_type)
             return ft.name
         except FineType.DoesNotExist:
-            return self.fine_type
+            pass
+        # Fall back to hardcoded choices
+        for code, name in self.FINE_TYPE_CHOICES:
+            if self.fine_type == code:
+                return name
+        return self.fine_type
 
     def save(self, *args, **kwargs):
         if not self.amount:
