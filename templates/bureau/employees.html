@@ -18,7 +18,7 @@
           <th>Телефон</th>
           <th>Оклад / %</th>
           <th>Статус</th>
-          <th>Действия</th>
+          <th style="text-align:right; padding-right:24px;">Действия</th>
         </tr>
       </thead>
       <tbody>
@@ -50,15 +50,21 @@
               <span class="badge-status badge-absent">Уволен</span>
             {% endif %}
           </td>
-          <td>
-            <form method="POST" class="m-0 p-0" action="{% url 'employees' %}">
-              {% csrf_token %}
-              <input type="hidden" name="action" value="toggle_active">
-              <input type="hidden" name="employee_id" value="{{ emp.id }}">
-              <button type="submit" class="btn btn-sm {% if emp.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" style="padding:2px 8px; font-size:12px; border-radius:12px;">
-                {% if emp.is_active %}Уволить{% else %}Восстановить{% endif %}
+          <td style="text-align:right; padding-right:24px;">
+            <div class="d-flex align-items-center justify-content-end gap-2">
+              <button class="btn btn-sm btn-outline-primary" style="padding:2px 8px; font-size:12px; border-radius:12px;" 
+                      onclick="openEditEmployeeModal({{ emp.id }}, '{{ emp.full_name|escapejs }}', '{{ emp.user.username|default:""|escapejs }}', '{{ emp.position }}', '{{ emp.salary_type }}', '{{ emp.salary|safe }}', '{{ emp.project_percent|safe }}', '{{ emp.phone|default:""|escapejs }}', '{{ emp.hire_date|date:"Y-m-d" }}')">
+                <i class="ph-bold ph-pencil-simple"></i> Изменить
               </button>
-            </form>
+              <form method="POST" class="m-0 p-0" action="{% url 'employees' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_active">
+                <input type="hidden" name="employee_id" value="{{ emp.id }}">
+                <button type="submit" class="btn btn-sm {% if emp.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" style="padding:2px 8px; font-size:12px; border-radius:12px;">
+                  {% if emp.is_active %}Уволить{% else %}Восстановить{% endif %}
+                </button>
+              </form>
+            </div>
           </td>
         </tr>
         {% empty %}
@@ -175,7 +181,147 @@
   </div>
 </div>
 
+<!-- Modal Edit Employee -->
+<div class="modal fade" id="editEmployeeModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="POST" action="{% url 'employees' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="edit">
+        <input type="hidden" name="employee_id" id="edit-emp-id">
+        <div class="modal-header border-0 pb-0">
+          <h5 class="modal-title section-title mb-0">Редактировать сотрудника</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label-apple">ФИО</label>
+            <input type="text" name="full_name" id="edit-full-name" class="form-apple" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Логин</label>
+            <input type="text" name="username" id="edit-username" class="form-apple" placeholder="Логин (если есть)">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Пароль</label>
+            <input type="text" name="password" id="edit-password" class="form-apple" placeholder="Оставьте пустым, если не меняете">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Должность</label>
+            <select name="position" id="edit-position" class="form-apple" required>
+              {% for val, name in positions %}
+              <option value="{{ val }}">{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Тип оплаты</label>
+            <div class="d-flex gap-3 mt-1">
+              <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;">
+                <input type="radio" name="salary_type" value="salary" id="edit-type-salary"
+                       onchange="updateEditSalaryFields('salary')" style="accent-color:var(--primary);"> На оклад
+              </label>
+              <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;">
+                <input type="radio" name="salary_type" value="percent" id="edit-type-percent"
+                       onchange="updateEditSalaryFields('percent')" style="accent-color:var(--primary);"> На процент
+              </label>
+              <label style="cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;">
+                <input type="radio" name="salary_type" value="both" id="edit-type-both"
+                       onchange="updateEditSalaryFields('both')" style="accent-color:var(--primary);"> Оклад + %
+              </label>
+            </div>
+          </div>
+          <div class="mb-3" id="edit-salary-field" style="display:block;">
+            <label class="form-label-apple">Оклад (тенге)</label>
+            <input type="number" name="salary" id="edit-salary" class="form-apple" min="0" value="0">
+          </div>
+          <div class="mb-3" id="edit-percent-field" style="display:none;">
+            <label class="form-label-apple">Процент (%)</label>
+            <input type="number" name="project_percent" id="edit-percent" class="form-apple" min="0" max="100" step="0.01" value="0">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Телефон</label>
+            <input type="text" name="phone" id="edit-phone" class="form-apple">
+          </div>
+          <div class="mb-3">
+            <label class="form-label-apple">Дата найма</label>
+            <input type="date" name="hire_date" id="edit-hire-date" class="form-apple">
+          </div>
+        </div>
+        <div class="modal-footer border-0 pt-0">
+          <button type="button" class="btn-apple-outline" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" class="btn-primary-apple">Сохранить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
 <script>
+function updateEditSalaryFields(type) {
+  const salaryField = document.getElementById('edit-salary-field');
+  const percentField = document.getElementById('edit-percent-field');
+  const salaryInp = document.getElementById('edit-salary');
+  const percentInp = document.getElementById('edit-percent');
+
+  if (!salaryField || !percentField) return;
+
+  if (type === 'salary') {
+    salaryField.classList.remove('d-none');
+    salaryField.style.display = 'block';
+    percentField.classList.add('d-none');
+    percentField.style.display = 'none';
+    if (salaryInp) salaryInp.required = true;
+    if (percentInp) percentInp.required = false;
+  } else if (type === 'percent') {
+    salaryField.classList.add('d-none');
+    salaryField.style.display = 'none';
+    percentField.classList.remove('d-none');
+    percentField.style.display = 'block';
+    if (salaryInp) salaryInp.required = false;
+    if (percentInp) percentInp.required = true;
+  } else {
+    salaryField.classList.remove('d-none');
+    salaryField.style.display = 'block';
+    percentField.classList.remove('d-none');
+    percentField.style.display = 'block';
+    if (salaryInp) salaryInp.required = true;
+    if (percentInp) percentInp.required = true;
+  }
+}
+
+function openEditEmployeeModal(id, name, username, position, salaryType, salary, projectPercent, phone, hireDate) {
+  document.getElementById('edit-emp-id').value = id;
+  document.getElementById('edit-full-name').value = name;
+  document.getElementById('edit-username').value = username;
+  document.getElementById('edit-password').value = '';
+  document.getElementById('edit-position').value = position;
+  document.getElementById('edit-phone').value = phone;
+  document.getElementById('edit-hire-date').value = hireDate;
+  
+  let cleanSalary = (salary+'').replace(',', '.');
+  document.getElementById('edit-salary').value = parseFloat(cleanSalary || 0).toFixed(0);
+  
+  let pPercent = (projectPercent+'').replace(',', '.');
+  document.getElementById('edit-percent').value = parseFloat(pPercent || 0);
+
+  document.getElementById('edit-type-salary').checked = false;
+  document.getElementById('edit-type-percent').checked = false;
+  document.getElementById('edit-type-both').checked = false;
+
+  if (salaryType === 'both') {
+    document.getElementById('edit-type-both').checked = true;
+  } else if (salaryType === 'percent') {
+    document.getElementById('edit-type-percent').checked = true;
+  } else {
+    document.getElementById('edit-type-salary').checked = true;
+    salaryType = 'salary';
+  }
+  updateEditSalaryFields(salaryType);
+
+  new bootstrap.Modal(document.getElementById('editEmployeeModal')).show();
+}
+
 function updateSalaryFields(type) {
   const salaryField = document.getElementById('salary-field');
   const percentField = document.getElementById('percent-field');

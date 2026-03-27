@@ -118,14 +118,31 @@
           <span style="font-size:12px;font-weight:700;color:var(--text-primary);min-width:42px;text-align:right;">{{ proj.progress }}%</span>
         </div>
         {% if proj.progress == 100 %}
-        <div class="d-flex justify-content-between align-items-center mt-3 pt-3" style="border-top:1px solid var(--border);">
-          <span style="font-size:12px;color:var(--success);font-weight:500;"><i class="ph-bold ph-check"></i> Проект завершён</span>
-          <form method="post" action="{% url 'archive_project' proj.id %}" style="margin:0;">
-            {% csrf_token %}
-            <button type="submit" class="btn-apple-outline" style="padding:4px 12px; font-size:12px; border-radius:10px;" onclick="return confirm('Отправить проект в историю (архив)?')">
-              В архив <i class="ph-bold ph-arrow-right"></i>
-            </button>
-          </form>
+        <div class="d-flex flex-column gap-2 mt-3 pt-3" style="border-top:1px solid var(--border);">
+          <div class="d-flex justify-content-between align-items-center">
+            <span style="font-size:12px;color:var(--success);font-weight:500;"><i class="ph-bold ph-check"></i> Проект завершён</span>
+            <div class="d-flex gap-2">
+              <form method="post" action="{% url 'projects' %}" style="margin:0;" onsubmit="return confirm('Вернуть проект на доработку?');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="send_revision">
+                <input type="hidden" name="project_id" value="{{ proj.id }}">
+                <button type="submit" class="btn-apple-outline" style="padding:4px 12px; font-size:12px; border-radius:10px; color:#ffffff; border-color:#ffffff;">
+                  Доработка <i class="ph-bold ph-arrow-u-up-left"></i>
+                </button>
+              </form>
+              <form method="post" action="{% url 'archive_project' proj.id %}" style="margin:0;">
+                {% csrf_token %}
+                <button type="submit" class="btn-apple-outline" style="padding:4px 12px; font-size:12px; border-radius:10px;" onclick="return confirm('Отправить проект в историю (архив)?')">
+                  В архив <i class="ph-bold ph-arrow-right"></i>
+                </button>
+              </form>
+            </div>
+          </div>
+          {% if proj.revision_count > 0 %}
+          <div style="font-size:11px;color:#ffffff;text-align:right;">
+            Отправлено на доработку: {{ proj.revision_count }} раз(а)
+          </div>
+          {% endif %}
         </div>
         {% endif %}
       </div>

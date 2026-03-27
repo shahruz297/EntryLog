@@ -167,31 +167,8 @@
 </div>
 
 <!-- Month filter & Check In Actions -->
+<!-- Month filter & Check In Actions -->
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
-  <div class="month-filter">
-    <form method="get">
-    <select name="month" class="form-apple" style="width:auto;">
-      <option value="1" {% if month == 1 %}selected{% endif %}>Январь</option>
-      <option value="2" {% if month == 2 %}selected{% endif %}>Февраль</option>
-      <option value="3" {% if month == 3 %}selected{% endif %}>Март</option>
-      <option value="4" {% if month == 4 %}selected{% endif %}>Апрель</option>
-      <option value="5" {% if month == 5 %}selected{% endif %}>Май</option>
-      <option value="6" {% if month == 6 %}selected{% endif %}>Июнь</option>
-      <option value="7" {% if month == 7 %}selected{% endif %}>Июль</option>
-      <option value="8" {% if month == 8 %}selected{% endif %}>Август</option>
-      <option value="9" {% if month == 9 %}selected{% endif %}>Сентябрь</option>
-      <option value="10" {% if month == 10 %}selected{% endif %}>Октябрь</option>
-      <option value="11" {% if month == 11 %}selected{% endif %}>Ноябрь</option>
-      <option value="12" {% if month == 12 %}selected{% endif %}>Декабрь</option>
-    </select>
-    <select name="year" class="form-apple" style="width:auto;">
-      <option value="2025" {% if year == 2025 %}selected{% endif %}>2025</option>
-      <option value="2026" {% if year == 2026 %}selected{% endif %}>2026</option>
-    </select>
-    <button type="submit" class="btn-primary-apple" style="padding:7px 18px;border-radius:10px;">Применить</button>
-  </form>
-  <span style="font-size:14px;color:var(--text-secondary);">{{ month_name }} {{ year }}</span>
-</div>
 
   {% if user.employee_profile and user.employee_profile.id == employee.id %}
   <div class="d-flex gap-2">
@@ -202,7 +179,34 @@
       <i class="ph ph-sign-out me-1"></i> Уйти
     </button>
   </div>
+  {% else %}
+  <div></div>
   {% endif %}
+
+  <div class="month-filter d-flex align-items-center gap-2">
+    <form method="get" action="/employee/{{ employee.id }}/" class="d-flex gap-2 m-0 p-0" id="month-filter-form">
+      <select name="month" class="form-apple" style="width:auto;" onchange="document.getElementById('month-filter-form').submit();">
+        <option value="1" {% if month == 1 %}selected{% endif %}>Январь</option>
+        <option value="2" {% if month == 2 %}selected{% endif %}>Февраль</option>
+        <option value="3" {% if month == 3 %}selected{% endif %}>Март</option>
+        <option value="4" {% if month == 4 %}selected{% endif %}>Апрель</option>
+        <option value="5" {% if month == 5 %}selected{% endif %}>Май</option>
+        <option value="6" {% if month == 6 %}selected{% endif %}>Июнь</option>
+        <option value="7" {% if month == 7 %}selected{% endif %}>Июль</option>
+        <option value="8" {% if month == 8 %}selected{% endif %}>Август</option>
+        <option value="9" {% if month == 9 %}selected{% endif %}>Сентябрь</option>
+        <option value="10" {% if month == 10 %}selected{% endif %}>Октябрь</option>
+        <option value="11" {% if month == 11 %}selected{% endif %}>Ноябрь</option>
+        <option value="12" {% if month == 12 %}selected{% endif %}>Декабрь</option>
+      </select>
+      <select name="year" class="form-apple" style="width:auto;" onchange="document.getElementById('month-filter-form').submit();">
+        <option value="2025" {% if year == 2025 %}selected{% endif %}>2025</option>
+        <option value="2026" {% if year == 2026 %}selected{% endif %}>2026</option>
+      </select>
+      <button type="submit" class="btn-primary-apple" style="padding:7px 18px;border-radius:10px;">Применить</button>
+    </form>
+    <span style="font-size:14px;color:var(--text-secondary);">{{ month_name }} {{ year }}</span>
+  </div>
 </div>
 
 <!-- 5 mini stats -->
@@ -239,10 +243,10 @@
   </div>
 </div>
 
-<div class="row g-3">
+<div class="row g-3 align-items-start mb-4">
   <!-- LEFT: Salary + Fines + Bonus -->
-  <div class="col-lg-4">
-    <div class="card-premium mb-3">
+  <div class="col-lg-4 d-flex flex-column gap-3">
+    <div class="card-premium d-flex flex-column" id="salary-card">
       <div class="section-title" style="margin-bottom:12px;"><i class="ph-fill ph-wallet" style="color:var(--accent);margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Зарплата ({{ month_name }})</div>
 
       {% if employee.salary_type == 'salary' or employee.salary_type == 'both' %}
@@ -288,6 +292,20 @@
       <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
         <span style="color:var(--text-secondary);">С проектов</span>
         <span style="font-weight:600;color:var(--success);">+{{ project_bonus_total|floatformat:0 }} ₸</span>
+      </div>
+      {% endif %}
+
+      {% if stage_earnings > 0 %}
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">Табыс (этаптар) 📋</span>
+        <span style="font-weight:600;color:var(--success);">+{{ stage_earnings|floatformat:0 }} ₸</span>
+      </div>
+      {% endif %}
+
+      {% if floor_earnings > 0 %}
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:14px;">
+        <span style="color:var(--text-secondary);">Табыс (этажи) 🏢</span>
+        <span style="font-weight:600;color:var(--success);">+{{ floor_earnings|floatformat:0 }} ₸</span>
       </div>
       {% endif %}
       <div class="d-flex justify-content-between align-items-center mb-3" style="font-size:14px;">
@@ -344,11 +362,11 @@
   </div>
 
   <!-- MIDDLE: Attendance history -->
-  <div class="col-lg-4">
-    <div class="card-premium">
+  <div class="col-lg-4 d-flex flex-column gap-3">
+    <div class="card-premium d-flex flex-column" id="history-card">
       <div class="section-title"><i class="ph-fill ph-calendar-check" style="color:var(--accent);margin-right:6px;font-size:20px;vertical-align:bottom;"></i> История посещений ({{ month_name }})</div>
       {% if attendances %}
-      <div style="max-height:520px;overflow-y:auto;">
+      <div style="overflow-y:auto; flex-grow:1; min-height:0; padding-right:8px;" class="custom-scrollbar">
         {% for att in attendances %}
         <div class="timeline-entry">
           <div class="tl-dot" style="background:
@@ -387,8 +405,8 @@
   </div>
 
   <!-- RIGHT: Projects with stages -->
-  <div class="col-lg-4">
-    <div class="card-premium">
+  <div class="col-lg-4 d-flex flex-column gap-3">
+    <div class="card-premium d-flex flex-column" id="projects-card">
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div class="section-title mb-0"><i class="ph-fill ph-folder-open" style="color:#ff9f0a;margin-right:6px;font-size:20px;vertical-align:bottom;"></i> Проекты</div>
         <a href="{% url 'archived_projects' %}?employee_id={{ employee.id }}" class="btn-apple-outline" style="padding:4px 12px; font-size:12px; border-radius:10px;">
@@ -396,6 +414,7 @@
         </a>
       </div>
       {% if projects %}
+      <div style="overflow-y:auto; flex-grow:1; min-height:0; padding-right:8px;" class="custom-scrollbar">
       {% for proj in projects %}
       <div style="padding:12px 0;border-bottom:1px solid var(--border);">
         <div class="d-flex justify-content-between align-items-start mb-1">
@@ -425,16 +444,55 @@
             {% csrf_token %}
             <input type="hidden" name="action" value="complete_stage">
             <input type="hidden" name="stage_id" value="{{ stage.id }}">
-            <button type="submit" class="stage-item stage-btn {% if stage.is_completed %}completed{% endif %}">
+            <button type="submit" class="stage-item stage-btn {% if stage.is_completed %}completed{% endif %}" style="width:100%;" {% if stage.is_completed %}disabled{% endif %}>
               {% if stage.is_completed %}
               <i class="ph-fill ph-check-circle" style="color:var(--success);font-size:18px;flex-shrink:0;"></i>
               {% else %}
               <i class="ph ph-circle" style="color:var(--text-tertiary);font-size:18px;flex-shrink:0;"></i>
               {% endif %}
-              <span class="stage-label">{{ stage.name }}</span>
+              <span class="stage-label" style="flex:1;text-align:left;">{{ stage.name }}</span>
+              
+              {% if stage.is_completed and not proj.is_archived %}
+              <span style="font-size:11px;font-weight:600;color:var(--warning);flex-shrink:0;margin-left:4px;background:rgba(255,149,0,0.1);padding:2px 6px;border-radius:4px;">
+                На проверке ⏳
+              </span>
+              {% elif stage.price > 0 %}
+              <span style="font-size:11px;font-weight:600;color:{% if stage.is_completed %}var(--success){% else %}var(--accent){% endif %};flex-shrink:0;margin-left:4px;">
+                {{ stage.price|floatformat:0 }} ₸
+              </span>
+              {% endif %}
             </button>
           </form>
           {% endfor %}
+        </div>
+        {% endif %}
+        {% endwith %}
+
+        <!-- Floors -->
+        {% with floors=proj.floors.all %}
+        {% if floors %}
+        <div style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">
+          <div style="font-size:11px;font-weight:600;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px;">Этажная работа</div>
+          <form method="post" style="margin:0;" action="/employee/{{ employee.id }}/?year={{ year }}&month={{ month }}"
+                onsubmit="return confirm('{% if proj.progress == 100 %}Отменить завершение работы по этажам?{% else %}Отметить всю этажную работу как выполненную?{% endif %}');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="toggle_all_floors">
+            <input type="hidden" name="project_id" value="{{ proj.id }}">
+            <button type="submit" class="stage-item stage-btn {% if proj.progress == 100 %}completed{% endif %}" style="width:100%;" {% if proj.progress == 100 %}disabled{% endif %}>
+              {% if proj.progress == 100 %}
+              <i class="ph-fill ph-check-circle" style="color:var(--success);font-size:18px;flex-shrink:0;"></i>
+              {% else %}
+              <i class="ph ph-circle" style="color:var(--text-tertiary);font-size:18px;flex-shrink:0;"></i>
+              {% endif %}
+              <span class="stage-label" style="flex:1;text-align:left;">Этажная работа ({{ floors.count }} этажей)</span>
+              
+              {% if proj.progress == 100 and not proj.is_archived %}
+              <span style="font-size:11px;font-weight:600;color:var(--warning);flex-shrink:0;margin-left:4px;background:rgba(255,149,0,0.1);padding:2px 6px;border-radius:4px;">
+                На проверке ⏳
+              </span>
+              {% endif %}
+            </button>
+          </form>
         </div>
         {% endif %}
         {% endwith %}
@@ -444,6 +502,7 @@
         </div>
       </div>
       {% endfor %}
+      </div>
       {% else %}
       <div style="text-align:center;color:var(--text-secondary);padding:32px;">
         <i class="ph-fill ph-folder-dashed" style="font-size:28px;"></i>
@@ -665,5 +724,29 @@
       sendCheckin(action, null);
     }
   }
+
+  // Equalize card heights purely based on the Salary card's natural content height
+  document.addEventListener('DOMContentLoaded', () => {
+    function syncHeights() {
+      if(window.innerWidth >= 992) {
+        const salaryCard = document.getElementById('salary-card');
+        const historyCard = document.getElementById('history-card');
+        const projectsCard = document.getElementById('projects-card');
+        if (salaryCard && historyCard && projectsCard) {
+          const h = salaryCard.offsetHeight;
+          historyCard.style.height = h + 'px';
+          projectsCard.style.height = h + 'px';
+        }
+      } else {
+        const historyCard = document.getElementById('history-card');
+        const projectsCard = document.getElementById('projects-card');
+        if (historyCard) historyCard.style.height = 'auto';
+        if (projectsCard) projectsCard.style.height = 'auto';
+      }
+    }
+    // Small delay to ensure styles and fonts are applied
+    setTimeout(syncHeights, 100);
+    window.addEventListener('resize', syncHeights);
+  });
 </script>
 {% endblock %}

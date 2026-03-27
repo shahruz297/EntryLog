@@ -42,12 +42,18 @@
             {% else %}<span style="color:var(--text-tertiary);">—</span>{% endif %}
           </td>
           <td>
-            <span style="font-size:13px;{% if proj.is_overdue %}color:var(--danger);font-weight:600;{% endif %}">
-              {{ proj.deadline|date:"j м" }}
-              {% if proj.days_until_deadline >= 0 and proj.status != 'completed' %}
-              <span style="font-size:11px;color:var(--text-tertiary);">{{ proj.days_until_deadline }} дн</span>
-              {% elif proj.is_overdue %}⚠️{% endif %}
-            </span>
+            <div style="font-size:13px;{% if proj.is_overdue %}color:var(--danger);font-weight:600;{% endif %}">
+              {{ proj.deadline|date:"d.m.Y" }}
+            </div>
+            {% if proj.status != 'completed' %}
+              <div style="font-size:11px;margin-top:2px;{% if proj.is_overdue %}color:var(--danger);{% else %}color:var(--text-tertiary);{% endif %}">
+                {% if proj.is_overdue %}
+                  {{ proj.days_until_deadline }} дн ⚠️
+                {% else %}
+                  {{ proj.days_until_deadline }} дн
+                {% endif %}
+              </div>
+            {% endif %}
           </td>
           <td style="min-width:120px;">
             <div class="d-flex align-items-center gap-2">
@@ -124,15 +130,44 @@
             <input type="date" name="deadline" class="form-apple" required>
           </div>
 
-          <!-- Dynamic stages -->
-          <div class="mb-2">
-            <label class="form-label" style="font-size:13px;font-weight:500;">Этапы проекта</label>
-            <div id="stages-container">
-              <!-- stages added dynamically -->
+          <!-- Type toggle: stage OR floor -->
+          <div class="mb-3" style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;">
+            <div style="font-size:13px;font-weight:500;margin-bottom:10px;">Тип задания</div>
+            <div class="d-flex gap-2">
+              <label id="lbl-stage" style="flex:1;border:2px solid var(--accent);border-radius:14px;padding:10px 14px;cursor:pointer;text-align:center;font-size:13px;font-weight:600;color:var(--accent);background:rgba(0,113,227,0.06);transition:all 0.18s;">
+                <input type="radio" name="work_type" value="stage" style="display:none;" checked onchange="switchWorkType('stage')">
+                <i class="ph-bold ph-list-checks" style="font-size:16px;margin-right:4px;"></i>Этапы
+              </label>
+              <label id="lbl-floor" style="flex:1;border:2px solid var(--border);border-radius:14px;padding:10px 14px;cursor:pointer;text-align:center;font-size:13px;font-weight:600;color:var(--text-secondary);background:transparent;transition:all 0.18s;">
+                <input type="radio" name="work_type" value="floor" style="display:none;" onchange="switchWorkType('floor')">
+                <i class="ph-bold ph-buildings" style="font-size:16px;margin-right:4px;"></i>Этажи
+              </label>
             </div>
-            <button type="button" class="btn-apple-outline mt-2" id="add-stage-btn" style="font-size:13px;padding:6px 14px;" onclick="addStageField()">
+          </div>
+
+          <!-- Stages panel -->
+          <div id="panel-stage" class="mb-2">
+            <div id="stages-container"></div>
+            <button type="button" class="btn-apple-outline mt-2" style="font-size:13px;padding:6px 14px;" onclick="addStageField()">
               <i class="ph-bold ph-plus"></i> Добавить этап
             </button>
+          </div>
+
+          <!-- Floors panel -->
+          <div id="panel-floor" class="mb-2" style="display:none;">
+            <div class="d-flex gap-2 flex-wrap">
+              <div style="flex:1;min-width:120px;">
+                <label style="font-size:12px;color:var(--text-secondary);margin-bottom:4px;display:block;">Количество этажей</label>
+                <input type="number" name="floor_count" id="floor-count-inp" class="form-apple" placeholder="0" min="0" max="100" step="1" value="0">
+              </div>
+              <div style="flex:1;min-width:140px;">
+                <label style="font-size:12px;color:var(--text-secondary);margin-bottom:4px;display:block;">Цена за 1 этаж (₸)</label>
+                <input type="number" name="floor_price" id="floor-price-inp" class="form-apple" placeholder="30000" min="0" step="1" value="0">
+              </div>
+            </div>
+            <div id="floor-preview" style="font-size:12px;color:var(--accent);margin-top:8px;display:none;">
+              Итого: <strong id="floor-total-text">0 ₸</strong>
+            </div>
           </div>
         </div>
         <div class="modal-footer">
@@ -158,13 +193,14 @@
       stageCount++;
       const container = document.getElementById('stages-container');
       if (!container) return;
-      
+
       const div = document.createElement('div');
       div.className = 'd-flex gap-2 mt-2 align-items-center';
       div.id = 'stage-row-' + stageCount;
       div.innerHTML =
         '<span style="min-width:20px;font-size:12px;color:var(--text-tertiary);font-weight:600;">' + stageCount + '.</span>' +
-        '<input type="text" name="stage_name[]" class="form-apple" placeholder="Название этапа" style="flex:1;" required>' +
+        '<input type="text" name="stage_name[]" class="form-apple" placeholder="Этап атауы" style="flex:2;" required>' +
+        '<input type="number" name="stage_price[]" class="form-apple" placeholder="Бағасы (₸)" style="flex:1;min-width:110px;" min="0" step="1" value="0">' +
         '<button type="button" onclick="removeStage(' + stageCount + ')" style="background:none;border:none;color:var(--danger);font-size:18px;cursor:pointer;padding:0 8px;flex-shrink:0;">' +
           '<i class="ph-fill ph-x-circle"></i>' +
         '</button>';
@@ -184,8 +220,69 @@
   }
   window.removeStage = removeStage;
 
-  // Run modal initial add without waiting for DOMContentLoaded
-  const createModal = document.getElementById('createProjectModal');
+  // Toggle stage/floor
+  function switchWorkType(type) {
+    const pStage = document.getElementById('panel-stage');
+    const pFloor = document.getElementById('panel-floor');
+    const lStage = document.getElementById('lbl-stage');
+    const lFloor = document.getElementById('lbl-floor');
+
+    if (type === 'stage') {
+      pStage.style.display = 'block';
+      pFloor.style.display = 'none';
+      lStage.style.border = '2px solid var(--accent)';
+      lStage.style.color = 'var(--accent)';
+      lStage.style.background = 'rgba(0,113,227,0.06)';
+      lFloor.style.border = '2px solid var(--border)';
+      lFloor.style.color = 'var(--text-secondary)';
+      lFloor.style.background = 'transparent';
+      
+      document.getElementById('floor-count-inp').value = '0';
+      document.getElementById('floor-price-inp').value = '0';
+      updateFloorPreview();
+      
+      if (document.getElementById('stages-container').children.length === 0) {
+          addStageField();
+      }
+    } else {
+      pStage.style.display = 'none';
+      pFloor.style.display = 'block';
+      lFloor.style.border = '2px solid var(--accent)';
+      lFloor.style.color = 'var(--accent)';
+      lFloor.style.background = 'rgba(0,113,227,0.06)';
+      lStage.style.border = '2px solid var(--border)';
+      lStage.style.color = 'var(--text-secondary)';
+      lStage.style.background = 'transparent';
+      
+      document.getElementById('stages-container').innerHTML = '';
+      stageCount = 0;
+    }
+  }
+  window.switchWorkType = switchWorkType;
+
+  // Floor preview calculation
+  function updateFloorPreview() {
+    const countEl = document.getElementById('floor-count-inp');
+    const priceEl = document.getElementById('floor-price-inp');
+    const previewEl = document.getElementById('floor-preview');
+    const totalEl = document.getElementById('floor-total-text');
+    if (!countEl || !priceEl) return;
+    const count = parseInt(countEl.value) || 0;
+    const price = parseFloat(priceEl.value) || 0;
+    if (count > 0 && price > 0) {
+      const total = count * price;
+      totalEl.textContent = total.toLocaleString('ru-RU') + ' ₸';
+      previewEl.style.display = 'block';
+    } else {
+      previewEl.style.display = 'none';
+    }
+  }
+  document.addEventListener('DOMContentLoaded', function() {
+    const countEl = document.getElementById('floor-count-inp');
+    const priceEl = document.getElementById('floor-price-inp');
+    if (countEl) countEl.addEventListener('input', updateFloorPreview);
+    if (priceEl) priceEl.addEventListener('input', updateFloorPreview);
+  });
   if (createModal) {
     createModal.addEventListener('show.bs.modal', function () {
       setTimeout(function() {

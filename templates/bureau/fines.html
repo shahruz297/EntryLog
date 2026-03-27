@@ -1,16 +1,17 @@
 {% extends "bureau/base.html" %}
 {% block content %}
-<div class="row g-3">
-  <!-- LEFT: fines table -->
+<!-- Fines Row -->
+<div class="row g-3 mb-4 align-items-stretch">
+  <!-- LEFT: Fines table -->
   <div class="col-lg-7">
-    <div class="card-premium">
+    <div class="card-premium h-100 d-flex flex-column">
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div class="section-title mb-0">Штрафы за {{ fine_month_name }} {{ fine_year }}</div>
         <div class="d-flex gap-2 align-items-center flex-wrap">
-          <form method="get" class="d-flex gap-1">
+          <form method="get" class="d-flex gap-1" id="fine-filter-form">
             <input type="hidden" name="bonus_month" value="{{ bonus_month }}">
             <input type="hidden" name="bonus_year" value="{{ bonus_year }}">
-            <select name="fine_month" class="form-apple" style="width:auto;" onchange="this.form.submit()">
+            <select name="fine_month" class="form-apple" style="width:auto;" onchange="document.getElementById('fine-filter-form').submit()">
               <option value="1" {% if fine_month == 1 %}selected{% endif %}>Январь</option>
               <option value="2" {% if fine_month == 2 %}selected{% endif %}>Февраль</option>
               <option value="3" {% if fine_month == 3 %}selected{% endif %}>Март</option>
@@ -24,7 +25,7 @@
               <option value="11" {% if fine_month == 11 %}selected{% endif %}>Ноябрь</option>
               <option value="12" {% if fine_month == 12 %}selected{% endif %}>Декабрь</option>
             </select>
-            <select name="fine_year" class="form-apple" style="width:auto;" onchange="this.form.submit()">
+            <select name="fine_year" class="form-apple" style="width:auto;" onchange="document.getElementById('fine-filter-form').submit()">
               <option value="2025" {% if fine_year == 2025 %}selected{% endif %}>2025</option>
               <option value="2026" {% if fine_year == 2026 %}selected{% endif %}>2026</option>
             </select>
@@ -35,7 +36,7 @@
         </div>
       </div>
 
-      <div class="table-scroll">
+      <div class="table-scroll flex-grow-1">
         <table class="table-premium">
           <thead>
             <tr>
@@ -73,7 +74,7 @@
                 {{ fine.date|date:"j.m" }}</td>
               <td>
                 <div class="d-flex align-items-center gap-1 justify-content-end">
-                  <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;" onclick="openEditFineModal({{ fine.id }}, {{ fine.amount|floatformat:0 }}, '{{ fine.reason|escapejs }}')">
+                  <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;" onclick="openEditFineModal({{ fine.id }}, '{{ fine.amount|floatformat:0 }}', '{{ fine.reason|escapejs }}')">
                     <i class="ph-fill ph-pencil-simple"></i>
                   </button>
                   <form method="post" style="margin:0;" onsubmit="return confirm('Удалить штраф?')">
@@ -99,22 +100,83 @@
       </div>
 
       {% if fines %}
-      <div class="d-flex justify-content-between align-items-center mt-3 pt-3" style="border-top:1px solid var(--border);">
+      <div class="d-flex justify-content-between align-items-center mt-3 pt-3 mt-auto" style="border-top:1px solid var(--border);">
         <span style="font-size:14px;color:var(--text-secondary);">Итого штрафов:</span>
         <span style="font-size:20px;font-weight:700;color:var(--warning);">{{ total_fines|floatformat:0 }} ₸</span>
       </div>
       {% endif %}
     </div>
+  </div>
 
-    <!-- Бонусы -->
-    <div class="card-premium mt-4">
+  <!-- RIGHT: Fine types (editable) -->
+  <div class="col-lg-5">
+    <div class="card-premium h-100 d-flex flex-column">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="section-title mb-0">Виды штрафов</div>
+        <button class="btn-apple" style="padding:6px 14px;font-size:12px;" data-bs-toggle="modal" data-bs-target="#addFineTypeModal">
+          <i class="ph-fill ph-plus-circle"></i> Добавить
+        </button>
+      </div>
+
+      <!-- System fine types (editable) -->
+      <div style="margin-bottom:12px;" class="flex-grow-1">
+        <div style="font-size:11px;font-weight:600;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Системные</div>
+        <table class="table-premium">
+          <tbody>
+            {% for st in fine_types %}
+            <tr>
+              <td style="font-size:13px;">{{ st.name }}</td>
+              <td style="font-weight:600;text-align:right;font-size:13px;">{{ st.amount|floatformat:0 }} ₸</td>
+              <td style="text-align:right;">
+                <button type="button" class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
+                        onclick="openEditFineType('{{ st.code }}', '{{ st.name|escapejs }}', '{{ st.amount|floatformat:0 }}', true)">
+                  <i class="ph-fill ph-pencil-simple"></i>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Custom fine types (editable) -->
+      {% if custom_fine_types %}
+      <div class="mt-auto">
+        <div style="font-size:11px;font-weight:600;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Пользовательские</div>
+        <table class="table-premium">
+          <tbody>
+            {% for ft in custom_fine_types %}
+            <tr>
+              <td style="font-size:13px;">{{ ft.name }}</td>
+              <td style="font-weight:600;text-align:right;font-size:13px;">{{ ft.amount|floatformat:0 }} ₸</td>
+              <td style="text-align:right;">
+                <button type="button" class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
+                        onclick="openEditFineType('{{ ft.code }}', '{{ ft.name|escapejs }}', '{{ ft.amount|floatformat:0 }}', false)">
+                  <i class="ph-fill ph-pencil-simple"></i>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Bonuses Row -->
+<div class="row g-3">
+  <!-- LEFT: Бонусы -->
+  <div class="col-lg-7">
+    <div class="card-premium h-100 d-flex flex-column">
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <div class="section-title mb-0">Бонусы за {{ bonus_month_name }} {{ bonus_year }}</div>
         <div class="d-flex gap-2 align-items-center flex-wrap">
-          <form method="get" class="d-flex gap-1">
+          <form method="get" class="d-flex gap-1" id="bonus-filter-form">
             <input type="hidden" name="fine_month" value="{{ fine_month }}">
             <input type="hidden" name="fine_year" value="{{ fine_year }}">
-            <select name="bonus_month" class="form-apple" style="width:auto;" onchange="this.form.submit()">
+            <select name="bonus_month" class="form-apple" style="width:auto;" onchange="document.getElementById('bonus-filter-form').submit()">
               <option value="1" {% if bonus_month == 1 %}selected{% endif %}>Январь</option>
               <option value="2" {% if bonus_month == 2 %}selected{% endif %}>Февраль</option>
               <option value="3" {% if bonus_month == 3 %}selected{% endif %}>Март</option>
@@ -128,7 +190,7 @@
               <option value="11" {% if bonus_month == 11 %}selected{% endif %}>Ноябрь</option>
               <option value="12" {% if bonus_month == 12 %}selected{% endif %}>Декабрь</option>
             </select>
-            <select name="bonus_year" class="form-apple" style="width:auto;" onchange="this.form.submit()">
+            <select name="bonus_year" class="form-apple" style="width:auto;" onchange="document.getElementById('bonus-filter-form').submit()">
               <option value="2025" {% if bonus_year == 2025 %}selected{% endif %}>2025</option>
               <option value="2026" {% if bonus_year == 2026 %}selected{% endif %}>2026</option>
             </select>
@@ -138,7 +200,7 @@
           </button>
         </div>
       </div>
-      <div class="table-scroll">
+      <div class="table-scroll flex-grow-1">
         <table class="table-premium">
           <thead>
             <tr>
@@ -172,7 +234,7 @@
                 {{ b.date|date:"j.m" }}</td>
               <td>
                 <div class="d-flex align-items-center gap-1 justify-content-end">
-                  <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;" onclick="openEditBonusModal({{ b.id }}, {{ b.amount|floatformat:0 }}, '{{ b.reason|escapejs }}')">
+                  <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;" onclick="openEditBonusModal({{ b.id }}, '{{ b.amount|floatformat:0 }}', '{{ b.reason|escapejs }}')">
                     <i class="ph-fill ph-pencil-simple"></i>
                   </button>
                   <form method="post" style="margin:0;" onsubmit="return confirm('Удалить бонус?')">
@@ -198,7 +260,7 @@
       </div>
 
       {% if bonuses %}
-      <div class="d-flex justify-content-between align-items-center mt-3 pt-3" style="border-top:1px solid var(--border);">
+      <div class="d-flex justify-content-between align-items-center mt-3 pt-3 mt-auto" style="border-top:1px solid var(--border);">
         <span style="font-size:14px;color:var(--text-secondary);">Итого бонусов:</span>
         <span style="font-size:20px;font-weight:700;color:var(--success);">+{{ total_bonuses|floatformat:0 }} ₸</span>
       </div>
@@ -206,45 +268,26 @@
     </div>
   </div>
 
-  <!-- RIGHT: Fine types + Bonus types (editable) -->
+  <!-- RIGHT: Виды бонусов (editable) -->
   <div class="col-lg-5">
-    <div class="card-premium">
+    <div class="card-premium h-100 d-flex flex-column">
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <div class="section-title mb-0">Виды штрафов</div>
-        <button class="btn-apple" style="padding:6px 14px;font-size:12px;" data-bs-toggle="modal" data-bs-target="#addFineTypeModal">
+        <div class="section-title mb-0">Виды бонусов</div>
+        <button class="btn-apple" style="padding:6px 14px;font-size:12px;" data-bs-toggle="modal" data-bs-target="#addBonusTypeModal">
           <i class="ph-fill ph-plus-circle"></i> Добавить
         </button>
       </div>
-
-      <!-- System fine types (fixed) -->
-      <div style="margin-bottom:12px;">
-        <div style="font-size:11px;font-weight:600;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Системные</div>
+      {% if bonus_types %}
+      <div class="table-scroll flex-grow-1">
         <table class="table-premium">
           <tbody>
-            <tr><td style="font-size:13px;">Опоздание до 30 мин</td><td style="font-weight:600;text-align:right;">2 500 ₸</td></tr>
-            <tr><td style="font-size:13px;">Опоздание более 30 мин</td><td style="font-weight:600;text-align:right;">5 000 ₸</td></tr>
-            <tr><td style="font-size:13px;">Прогул без уважительной причины</td><td style="font-weight:600;text-align:right;">15 000 ₸</td></tr>
-            <tr><td style="font-size:13px;">Просрочка дедлайна (до 3 дней)</td><td style="font-weight:600;text-align:right;">10 000 ₸</td></tr>
-            <tr><td style="font-size:13px;">Просрочка дедлайна (3–7 дней)</td><td style="font-weight:600;text-align:right;">20 000 ₸</td></tr>
-            <tr><td style="font-size:13px;">Просрочка дедлайна (более 7 дней)</td><td style="font-weight:600;text-align:right;">35 000 ₸</td></tr>
-            <tr><td style="font-size:13px;">Некачественная сдача работы</td><td style="font-weight:600;text-align:right;">5 000 ₸</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Custom fine types (editable) -->
-      {% if custom_fine_types %}
-      <div>
-        <div style="font-size:11px;font-weight:600;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Пользовательские</div>
-        <table class="table-premium">
-          <tbody>
-            {% for ft in custom_fine_types %}
+            {% for bt in bonus_types %}
             <tr>
-              <td style="font-size:13px;">{{ ft.name }}</td>
-              <td style="font-weight:600;text-align:right;font-size:13px;">{{ ft.amount|floatformat:0 }} ₸</td>
+              <td style="font-size:13px;">{{ bt.name }}</td>
+              <td style="font-weight:600;text-align:right;font-size:13px;color:var(--success);">{% if bt.amount %}+{{ bt.amount|floatformat:0 }} ₸{% else %}—{% endif %}</td>
               <td style="text-align:right;">
-                <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
-                        onclick="openEditFineType({{ ft.id }}, '{{ ft.name|escapejs }}', {{ ft.amount }})">
+                <button type="button" class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
+                        onclick="openEditBonusType({{ bt.id }}, '{{ bt.name|escapejs }}', '{{ bt.amount|floatformat:0 }}')">
                   <i class="ph-fill ph-pencil-simple"></i>
                 </button>
               </td>
@@ -253,34 +296,6 @@
           </tbody>
         </table>
       </div>
-      {% endif %}
-    </div>
-
-    <!-- Виды бонусов -->
-    <div class="card-premium mt-4">
-      <div class="d-flex justify-content-between align-items-center mb-3">
-        <div class="section-title mb-0">Виды бонусов</div>
-        <button class="btn-apple" style="padding:6px 14px;font-size:12px;" data-bs-toggle="modal" data-bs-target="#addBonusTypeModal">
-          <i class="ph-fill ph-plus-circle"></i> Добавить
-        </button>
-      </div>
-      {% if bonus_types %}
-      <table class="table-premium">
-        <tbody>
-          {% for bt in bonus_types %}
-          <tr>
-            <td style="font-size:13px;">{{ bt.name }}</td>
-            <td style="font-weight:600;text-align:right;font-size:13px;color:var(--success);">{% if bt.amount %}+{{ bt.amount|floatformat:0 }} ₸{% else %}—{% endif %}</td>
-            <td style="text-align:right;">
-              <button class="btn-apple-outline" style="padding:2px 10px;font-size:11px;border-radius:8px;"
-                      onclick="openEditBonusType({{ bt.id }}, '{{ bt.name|escapejs }}', {{ bt.amount }})">
-                <i class="ph-fill ph-pencil-simple"></i>
-              </button>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
       {% else %}
       <p style="font-size:13px;color:var(--text-secondary);">Видов бонусов пока нет</p>
       {% endif %}
@@ -349,8 +364,8 @@
             <select name="fine_type" id="fine-type-sel" class="form-apple" required onchange="updateFineAmount(this.value)">
               <option value="">— Выберите —</option>
               <optgroup label="Системные">
-                {% for val, label in fine_types %}
-                <option value="{{ val }}">{{ label }}</option>
+                {% for ft in fine_types %}
+                <option value="{{ ft.code }}">{{ ft.name }}</option>
                 {% endfor %}
               </optgroup>
               {% if custom_fine_types %}
@@ -543,17 +558,17 @@
 <div class="modal fade" id="editFineTypeModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
-      <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="edit_fine_type">
-        <input type="hidden" name="ft_id" id="edit-ft-id">
-        <input type="hidden" name="year" value="{{ year }}">
-        <input type="hidden" name="month" value="{{ month }}">
-        <div class="modal-header">
-          <h5 class="modal-title" style="font-weight:600;">Изменить вид штрафа</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body">
+      <div class="modal-header">
+        <h5 class="modal-title" style="font-weight:600;">Изменить вид штрафа</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form method="post" id="editFineTypeForm">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="edit_fine_type">
+          <input type="hidden" name="ft_code" id="edit-ft-code">
+          <input type="hidden" name="year" value="{{ year }}">
+          <input type="hidden" name="month" value="{{ month }}">
           <div class="mb-3">
             <label class="form-label" style="font-size:13px;font-weight:500;">Название *</label>
             <input type="text" name="ft_name" id="edit-ft-name" class="form-apple" required>
@@ -562,26 +577,24 @@
             <label class="form-label" style="font-size:13px;font-weight:500;">Сумма (₸) *</label>
             <input type="number" name="ft_amount" id="edit-ft-amount" class="form-apple" required>
           </div>
+        </form>
+      </div>
+      <div class="modal-footer d-flex justify-content-between">
+        <form method="post" style="margin:0;" id="deleteFineTypeForm" onsubmit="return confirm('Удалить этот вид штрафа?')">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="delete_fine_type">
+          <input type="hidden" name="ft_code" id="delete-ft-code">
+          <input type="hidden" name="year" value="{{ year }}">
+          <input type="hidden" name="month" value="{{ month }}">
+          <button type="submit" style="background:none;border:none;color:var(--danger);font-size:13px;cursor:pointer;">
+            <i class="ph ph-trash"></i> Удалить
+          </button>
+        </form>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn-apple-outline" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" form="editFineTypeForm" class="btn-primary-apple">Сохранить</button>
         </div>
-        <div class="modal-footer d-flex justify-content-between">
-          <form method="post" style="margin:0;" onsubmit="return confirm('Удалить этот вид штрафа?')">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="delete_fine_type">
-            <input type="hidden" name="ft_id" id="delete-ft-id">
-            <input type="hidden" name="year" value="{{ year }}">
-            <input type="hidden" name="month" value="{{ month }}">
-            <button type="submit" style="background:none;border:none;color:var(--danger);font-size:13px;cursor:pointer;">
-              <i class="ph ph-trash"></i> Удалить
-            </button>
-          </form>
-          <div class="d-flex gap-2">
-            <button type="button" class="btn-apple-outline" data-bs-dismiss="modal">Отмена</button>
-            <button type="submit" class="btn-primary-apple">Сохранить</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
+      </div>
     </div>
   </div>
 </div>
@@ -620,15 +633,15 @@
 <div class="modal fade" id="editBonusTypeModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
-      <form method="post">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="edit_bonus_type">
-        <input type="hidden" name="bt_id" id="edit-bt-id">
-        <div class="modal-header">
-          <h5 class="modal-title" style="font-weight:600;">Изменить вид бонуса</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-        </div>
-        <div class="modal-body">
+      <div class="modal-header">
+        <h5 class="modal-title" style="font-weight:600;">Изменить вид бонуса</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form method="post" id="editBonusTypeForm">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="edit_bonus_type">
+          <input type="hidden" name="bt_id" id="edit-bt-id">
           <div class="mb-3">
             <label class="form-label" style="font-size:13px;font-weight:500;">Название *</label>
             <input type="text" name="bt_name" id="edit-bt-name" class="form-apple" required>
@@ -637,22 +650,22 @@
             <label class="form-label" style="font-size:13px;font-weight:500;">Сумма по умолч. (₸)</label>
             <input type="number" name="bt_amount" id="edit-bt-amount" class="form-apple">
           </div>
+        </form>
+      </div>
+      <div class="modal-footer d-flex justify-content-between">
+        <form method="post" style="margin:0;" id="deleteBonusTypeForm" onsubmit="return confirm('Удалить этот вид бонуса?')">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="delete_bonus_type">
+          <input type="hidden" name="bt_id" id="delete-bt-id">
+          <button type="submit" style="background:none;border:none;color:var(--danger);font-size:13px;cursor:pointer;">
+            <i class="ph ph-trash"></i> Удалить
+          </button>
+        </form>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn-apple-outline" data-bs-dismiss="modal">Отмена</button>
+          <button type="submit" form="editBonusTypeForm" class="btn-primary-apple" style="background:var(--success);">Сохранить</button>
         </div>
-        <div class="modal-footer d-flex justify-content-between">
-          <form method="post" style="margin:0;" onsubmit="return confirm('Удалить этот вид бонуса?')">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="delete_bonus_type">
-            <input type="hidden" name="bt_id" id="delete-bt-id">
-            <button type="submit" style="background:none;border:none;color:var(--danger);font-size:13px;cursor:pointer;">
-              <i class="ph ph-trash"></i> Удалить
-            </button>
-          </form>
-          <div class="d-flex gap-2">
-            <button type="button" class="btn-apple-outline" data-bs-dismiss="modal">Отмена</button>
-            <button type="submit" class="btn-primary-apple" style="background:var(--success);">Сохранить</button>
-          </div>
-        </div>
-      </form>
+      </div>
     </div>
   </div>
 </div>
@@ -684,23 +697,36 @@
 
   function openEditFineModal(fineId, amount, reason) {
     document.getElementById('edit-ind-fine-id').value = fineId;
-    document.getElementById('edit-ind-fine-amount').value = amount;
+    let cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
+    document.getElementById('edit-ind-fine-amount').value = cleanAmount;
     document.getElementById('edit-ind-fine-reason').value = reason;
     new bootstrap.Modal(document.getElementById('editFineModal')).show();
   }
 
   function openEditBonusModal(bonusId, amount, reason) {
     document.getElementById('edit-ind-bonus-id').value = bonusId;
-    document.getElementById('edit-ind-bonus-amount').value = amount;
+    let cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
+    document.getElementById('edit-ind-bonus-amount').value = cleanAmount;
     document.getElementById('edit-ind-bonus-reason').value = reason;
     new bootstrap.Modal(document.getElementById('editBonusModal')).show();
   }
 
-  function openEditFineType(id, name, amount) {
-    document.getElementById('edit-ft-id').value = id;
-    document.getElementById('delete-ft-id').value = id;
-    document.getElementById('edit-ft-name').value = name;
-    document.getElementById('edit-ft-amount').value = amount;
+  function openEditFineType(code, name, amount, isSystem) {
+    document.getElementById('edit-ft-code').value = code;
+    document.getElementById('delete-ft-code').value = code;
+    const nameInput = document.getElementById('edit-ft-name');
+    nameInput.value = name;
+    if (isSystem) {
+      nameInput.readOnly = true;
+      nameInput.style.background = '#f5f5f7';
+      document.getElementById('deleteFineTypeForm').style.display = 'none';
+    } else {
+      nameInput.readOnly = false;
+      nameInput.style.background = '#fff';
+      document.getElementById('deleteFineTypeForm').style.display = 'block';
+    }
+    let cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
+    document.getElementById('edit-ft-amount').value = cleanAmount;
     new bootstrap.Modal(document.getElementById('editFineTypeModal')).show();
   }
 
@@ -708,7 +734,8 @@
     document.getElementById('edit-bt-id').value = id;
     document.getElementById('delete-bt-id').value = id;
     document.getElementById('edit-bt-name').value = name;
-    document.getElementById('edit-bt-amount').value = amount;
+    let cleanAmount = amount ? String(amount).replace(/\s/g, '').replace(',', '.') : '';
+    document.getElementById('edit-bt-amount').value = cleanAmount;
     new bootstrap.Modal(document.getElementById('editBonusTypeModal')).show();
   }
 </script>

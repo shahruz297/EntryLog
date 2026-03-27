@@ -16,7 +16,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 
-from .models import Employee, Attendance, Project, ProjectStage, Fine, FineType, BonusType, Bonus
+from .models import Employee, Attendance, Project, ProjectStage, ProjectFloor, Fine, FineType, BonusType, Bonus
 
 def admin_only(view_func):
     def _wrapped_view(request, *args, **kwargs):
@@ -201,7 +201,6 @@ def employee_detail(request, pk):
             from .models import ProjectStage
             try:
                 stage = ProjectStage.objects.get(id=stage_id)
-                # Toggle completion state
                 stage.is_completed = not stage.is_completed
                 if stage.is_completed:
                     stage.completed_by = employee
@@ -210,19 +209,66 @@ def employee_detail(request, pk):
                     stage.completed_by = None
                     stage.completed_at = None
                 stage.save()
-                
-                # Check if all stages for this project are completed
                 proj = stage.project
                 if proj.progress == 100:
                     proj.status = 'completed'
                     proj.save()
                 elif proj.status == 'completed' and proj.progress < 100:
-                    # If it was 100% but they unchecked a stage
                     proj.status = 'in_progress'
                     proj.save()
-
                 messages.success(request, 'Статус этапа изменён!')
             except ProjectStage.DoesNotExist:
+                pass
+        elif action == 'complete_floor':
+            floor_id = request.POST.get('floor_id')
+            try:
+                floor = ProjectFloor.objects.get(id=floor_id)
+                floor.is_completed = not floor.is_completed
+                if floor.is_completed:
+                    floor.completed_by = employee
+                    floor.completed_at = timezone.now()
+                else:
+                    floor.completed_by = None
+                    floor.completed_at = None
+                floor.save()
+                
+                proj = floor.project
+                if proj.progress == 100:
+                    proj.status = 'completed'
+                    proj.save()
+                elif proj.status == 'completed' and proj.progress < 100:
+                    proj.status = 'in_progress'
+                    proj.save()
+                    
+                messages.success(request, 'Статус этажа изменён!')
+            except ProjectFloor.DoesNotExist:
+                pass
+        elif action == 'toggle_all_floors':
+            proj_id = request.POST.get('project_id')
+            try:
+                proj = Project.objects.get(id=proj_id)
+                floors = proj.floors.all()
+                all_completed = (proj.progress == 100)
+                new_status = not all_completed
+                for floor in floors:
+                    floor.is_completed = new_status
+                    if new_status:
+                        floor.completed_by = employee
+                        floor.completed_at = timezone.now()
+                    else:
+                        floor.completed_by = None
+                        floor.completed_at = None
+                    floor.save()
+                
+                if new_status:
+                    proj.status = 'completed'
+                    proj.save()
+                elif proj.status == 'completed' and not new_status:
+                    proj.status = 'in_progress'
+                    proj.save()
+                    
+                messages.success(request, 'Статус этажной работы изменён!')
+            except Project.DoesNotExist:
                 pass
         return redirect(request.get_full_path())
 
@@ -260,11 +306,33 @@ def employee_detail(request, pk):
     if employee.salary_type in ['percent', 'both'] and employee.project_percent > 0:
         assigned_projects = Project.objects.filter(
             responsible=employee,
-            created_at__year=year,
-            created_at__month=month
+            is_archived=True,
+            updated_at__year=year,
+            updated_at__month=month
         )
         for p in assigned_projects:
             project_bonus_total += (p.price * employee.project_percent / 100)
+
+    # Stage-based earnings
+    from .models import ProjectStage as PS
+    stage_earnings = PS.objects.filter(
+        completed_by=employee,
+        is_completed=True,
+        project__is_archived=True,
+        completed_at__year=year,
+        completed_at__month=month,
+    ).aggregate(total=Sum('price'))['total'] or 0
+    stage_earnings = float(stage_earnings)
+
+    # Floor-based earnings
+    floor_earnings = ProjectFloor.objects.filter(
+        completed_by=employee,
+        is_completed=True,
+        project__is_archived=True,
+        completed_at__year=year,
+        completed_at__month=month,
+    ).aggregate(total=Sum('price'))['total'] or 0
+    floor_earnings = float(floor_earnings)
 
     # Average monthly income from all months with data
     all_months_data = []
@@ -279,7 +347,7 @@ def employee_detail(request, pk):
     projects = Project.objects.filter(
         responsible=employee,
         is_archived=False
-    ).order_by('-updated_at').prefetch_related('stages').distinct()
+    ).order_by('-updated_at').prefetch_related('stages', 'floors').distinct()
 
     # Total attendance all time
     total_days_all = Attendance.objects.filter(employee=employee).exclude(status='absent').count()
@@ -339,6 +407,8 @@ def employee_detail(request, pk):
         'bonuses': bonuses,
         'bonus_total': bonus_total,
         'project_bonus_total': project_bonus_total,
+        'stage_earnings': stage_earnings,
+        'floor_earnings': floor_earnings,
         'net_salary': net_salary,
         'avg_income': avg_income,
         'projects': projects,
@@ -486,7 +556,7 @@ def checkin(request):
 @login_required
 @admin_only
 def projects_view(request):
-    projects = Project.objects.select_related('responsible').prefetch_related('stages').all()
+    projects = Project.objects.filter(is_archived=False).select_related('responsible').prefetch_related('stages', 'floors').order_by('status', 'deadline')
     employees = Employee.objects.filter(is_active=True)
 
     if request.method == 'POST':
@@ -501,6 +571,7 @@ def projects_view(request):
 
             # Get stages from form
             stage_names = request.POST.getlist('stage_name[]')
+            stage_prices = request.POST.getlist('stage_price[]')
 
             proj = Project.objects.create(
                 name=name,
@@ -509,11 +580,31 @@ def projects_view(request):
                 responsible_id=responsible_id if responsible_id else None,
                 deadline=deadline,
             )
-            # Create stages
-            for i, sname in enumerate(stage_names):
-                sname = sname.strip()
-                if sname:
-                    ProjectStage.objects.create(project=proj, name=sname, order=i)
+            work_type = request.POST.get('work_type', 'stage')
+
+            if work_type == 'stage':
+                # Create stages
+                for i, sname in enumerate(stage_names):
+                    sname = sname.strip()
+                    if sname:
+                        stage_price = 0
+                        try:
+                            stage_price = float(stage_prices[i]) if i < len(stage_prices) and stage_prices[i] else 0
+                        except (ValueError, TypeError):
+                            stage_price = 0
+                        ProjectStage.objects.create(project=proj, name=sname, price=stage_price, order=i)
+            elif work_type == 'floor':
+                # Create floors
+                floor_count_raw = request.POST.get('floor_count', '0')
+                floor_price_raw = request.POST.get('floor_price', '0')
+                try:
+                    floor_count = int(floor_count_raw) if floor_count_raw else 0
+                    floor_price = float(floor_price_raw) if floor_price_raw else 0
+                except (ValueError, TypeError):
+                    floor_count = 0
+                    floor_price = 0
+                for fn in range(1, floor_count + 1):
+                    ProjectFloor.objects.create(project=proj, floor_number=fn, price=floor_price)
 
             messages.success(request, 'Проект создан!')
         elif action == 'update':
@@ -532,6 +623,17 @@ def projects_view(request):
             proj_id = request.POST.get('project_id')
             Project.objects.filter(id=proj_id).delete()
             messages.success(request, 'Проект удалён!')
+        elif action == 'send_revision':
+            proj_id = request.POST.get('project_id')
+            proj = get_object_or_404(Project, id=proj_id)
+            if proj.status == 'completed' and not proj.is_archived:
+                proj.revision_count += 1
+                proj.status = 'in_progress'
+                proj.save()
+                # Restoring tasks for the employee
+                proj.stages.all().update(is_completed=False, completed_by=None, completed_at=None)
+                proj.floors.all().update(is_completed=False, completed_by=None, completed_at=None)
+                messages.success(request, 'Проект отправлен на доработку!')
         elif action == 'add_stage':
             proj_id = request.POST.get('project_id')
             proj = get_object_or_404(Project, id=proj_id)
@@ -544,7 +646,7 @@ def projects_view(request):
             stage_id = request.POST.get('stage_id')
             ProjectStage.objects.filter(id=stage_id).delete()
             messages.success(request, 'Этап удалён!')
-        return redirect('projects')
+        return redirect(request.META.get('HTTP_REFERER', 'projects'))
 
     context = {
         'projects': projects,
@@ -583,9 +685,21 @@ def fines_view(request):
 
     employees = Employee.objects.filter(is_active=True)
 
-    # Get all fine types: system + custom
-    system_fine_types = Fine.FINE_TYPE_CHOICES
-    custom_fine_types = FineType.objects.all()
+    fine_amounts = dict(Fine.FINE_AMOUNTS)
+    for ft in FineType.objects.all():
+        fine_amounts[ft.code] = float(ft.amount)
+
+    system_fine_types = []
+    for code, label in Fine.FINE_TYPE_CHOICES:
+        if code != 'manual':
+            system_fine_types.append({
+                'code': code,
+                'name': label,
+                'amount': fine_amounts.get(code, 0)
+            })
+
+    system_codes = [c[0] for c in Fine.FINE_TYPE_CHOICES]
+    custom_fine_types = FineType.objects.exclude(code__in=system_codes)
 
     if request.method == 'POST':
         action = request.POST.get('action')
@@ -605,13 +719,11 @@ def fines_view(request):
             elif amount_raw:
                 amount = float(amount_raw)
             else:
-                amount = Fine.FINE_AMOUNTS.get(fine_type, 0)
-                if not amount:
-                    try:
-                        ft = FineType.objects.get(code=fine_type)
-                        amount = ft.amount
-                    except FineType.DoesNotExist:
-                        amount = 0
+                try:
+                    ft = FineType.objects.get(code=fine_type)
+                    amount = float(ft.amount)
+                except FineType.DoesNotExist:
+                    amount = Fine.FINE_AMOUNTS.get(fine_type, 0)
 
             Fine.objects.create(
                 employee_id=employee_id,
@@ -705,21 +817,25 @@ def fines_view(request):
                 FineType.objects.create(code=code, name=name, amount=amount)
                 messages.success(request, 'Вид штрафа добавлен!')
         elif action == 'edit_fine_type':
-            ft_id = request.POST.get('ft_id')
+            ft_code = request.POST.get('ft_code')
             name = request.POST.get('ft_name', '').strip()
             amount = request.POST.get('ft_amount', 0)
-            try:
-                ft = FineType.objects.get(id=ft_id)
-                ft.name = name
-                ft.amount = amount
-                ft.save()
+            if ft_code:
+                try:
+                    ft = FineType.objects.get(code=ft_code)
+                    if name and ft_code not in [c[0] for c in Fine.FINE_TYPE_CHOICES]:
+                        ft.name = name
+                    ft.amount = amount
+                    ft.save()
+                except FineType.DoesNotExist:
+                    if name:
+                        FineType.objects.create(code=ft_code, name=name, amount=amount)
                 messages.success(request, 'Вид штрафа обновлён!')
-            except FineType.DoesNotExist:
-                pass
         elif action == 'delete_fine_type':
-            ft_id = request.POST.get('ft_id')
-            FineType.objects.filter(id=ft_id).delete()
-            messages.success(request, 'Вид штрафа удалён!')
+            ft_code = request.POST.get('ft_code')
+            if ft_code:
+                FineType.objects.filter(code=ft_code).delete()
+                messages.success(request, 'Вид штрафа сброшен/удалён!')
         # -- Bonus Types --
         elif action == 'add_bonus_type':
             import re
@@ -755,10 +871,7 @@ def fines_view(request):
     months_ru = ['', 'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
                  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
 
-    # Combine fine amounts for JS
-    fine_amounts = dict(Fine.FINE_AMOUNTS)
-    for ft in custom_fine_types:
-        fine_amounts[ft.code] = float(ft.amount)
+
 
     bonus_types = BonusType.objects.all()
 
@@ -942,6 +1055,45 @@ def employees_view(request):
                 emp.user.save()
             messages.success(request, 'Статус сотрудника изменён!')
 
+        elif action == 'edit':
+            emp_id = request.POST.get('employee_id')
+            emp = get_object_or_404(Employee, id=emp_id)
+            emp.full_name = request.POST.get('full_name')
+            emp.position = request.POST.get('position')
+            emp.salary_type = request.POST.get('salary_type', 'salary')
+            emp.salary = request.POST.get('salary', 0) or 0
+            emp.project_percent = request.POST.get('project_percent', 0) or 0
+            emp.phone = request.POST.get('phone', '')
+            
+            hire_date = request.POST.get('hire_date')
+            if hire_date:
+                emp.hire_date = hire_date
+                
+            emp.save()
+
+            username = request.POST.get('username')
+            password = request.POST.get('password')
+            
+            if emp.user:
+                if username and username != emp.user.username:
+                    if not User.objects.filter(username=username).exclude(id=emp.user.id).exists():
+                        emp.user.username = username
+                    else:
+                        messages.error(request, 'Пользователь с таким логином уже существует')
+                if password:
+                    emp.user.set_password(password)
+                emp.user.save()
+            else:
+                if username and password:
+                    if not User.objects.filter(username=username).exists():
+                        user_obj = User.objects.create_user(username=username, password=password)
+                        emp.user = user_obj
+                        emp.save()
+                    else:
+                        messages.error(request, 'Пользователь с таким логином уже существует, аккаунт не создан')
+
+            messages.success(request, 'Данные сотрудника обновлены!')
+
         return redirect('employees')
 
     context = {
@@ -956,11 +1108,9 @@ def employees_view(request):
 
 def get_fine_amount_api(request):
     fine_type = request.GET.get('type', '')
-    amount = Fine.FINE_AMOUNTS.get(fine_type, 0)
-    if not amount:
-        try:
-            ft = FineType.objects.get(code=fine_type)
-            amount = float(ft.amount)
-        except FineType.DoesNotExist:
-            amount = 0
+    try:
+        ft = FineType.objects.get(code=fine_type)
+        amount = float(ft.amount)
+    except FineType.DoesNotExist:
+        amount = Fine.FINE_AMOUNTS.get(fine_type, 0)
     return JsonResponse({'amount': amount})

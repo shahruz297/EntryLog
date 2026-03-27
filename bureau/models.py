@@ -67,7 +67,7 @@ class Employee(models.Model):
             date__year=year,
             date__month=month
         ).aggregate(total=models.Sum('amount'))['total'] or 0
-        
+
         base = self.get_base_salary()
         project_bonus_total = 0
 
@@ -75,13 +75,32 @@ class Employee(models.Model):
         if self.salary_type in ['percent', 'both'] and self.project_percent > 0:
             assigned_projects = Project.objects.filter(
                 responsible=self,
-                created_at__year=year,
-                created_at__month=month
+                is_archived=True,
+                updated_at__year=year,
+                updated_at__month=month
             )
             for p in assigned_projects:
                 project_bonus_total += (p.price * self.project_percent / 100)
 
-        return base - total_fines + bonus + project_bonus_total
+        # Stage-based earnings: sum price of stages completed by this employee this month
+        stage_earnings = ProjectStage.objects.filter(
+            completed_by=self,
+            is_completed=True,
+            project__is_archived=True,
+            completed_at__year=year,
+            completed_at__month=month,
+        ).aggregate(total=models.Sum('price'))['total'] or 0
+
+        # Floor-based earnings: sum price of floors completed by this employee this month
+        floor_earnings = ProjectFloor.objects.filter(
+            completed_by=self,
+            is_completed=True,
+            project__is_archived=True,
+            completed_at__year=year,
+            completed_at__month=month,
+        ).aggregate(total=models.Sum('price'))['total'] or 0
+
+        return base - total_fines + bonus + project_bonus_total + stage_earnings + floor_earnings
 
     def __str__(self):
         return f"{self.full_name} ({self.get_position_display()})"
@@ -165,26 +184,45 @@ class Project(models.Model):
     deadline = models.DateField(verbose_name='Дедлайн')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='in_progress', verbose_name='Статус')
     is_archived = models.BooleanField(default=False, verbose_name='В архиве')
+    revision_count = models.IntegerField(default=0, verbose_name='Количество доработок')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     @property
     def progress(self):
-        """Auto-calculated progress based on completed stages."""
+        """Auto-calculated progress based on completed stages or floors."""
         stages = self.stages.all()
-        total = stages.count()
-        if total == 0:
-            return 0
-        completed = stages.filter(is_completed=True).count()
-        return round((completed / total) * 100)
+        if stages.exists():
+            total = stages.count()
+            completed = stages.filter(is_completed=True).count()
+            return round((completed / total) * 100) if total > 0 else 0
+            
+        floors = self.floors.all()
+        if floors.exists():
+            total = floors.count()
+            completed = floors.filter(is_completed=True).count()
+            return round((completed / total) * 100) if total > 0 else 0
+            
+        return 0
 
     @property
     def current_stage(self):
-        """Returns the first uncompleted stage, or the last one if all are completed."""
-        uncompleted = self.stages.filter(is_completed=False).order_by('id').first()
-        if uncompleted:
-            return uncompleted
-        return self.stages.order_by('id').last()
+        """Returns the first uncompleted stage/floor, or the last one if all are completed."""
+        stages = self.stages.all()
+        if stages.exists():
+            uncompleted = stages.filter(is_completed=False).order_by('id').first()
+            if uncompleted:
+                return uncompleted
+            return stages.order_by('id').last()
+            
+        floors = self.floors.all()
+        if floors.exists():
+            uncompleted = floors.filter(is_completed=False).order_by('floor_number').first()
+            if uncompleted:
+                return uncompleted
+            return floors.order_by('floor_number').last()
+            
+        return None
 
     def days_until_deadline(self):
         today = datetime.date.today()
@@ -206,6 +244,7 @@ class Project(models.Model):
 class ProjectStage(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='stages', verbose_name='Проект')
     name = models.CharField(max_length=200, verbose_name='Название этапа')
+    price = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name='Оплата за этап (тенге)')
     order = models.IntegerField(default=0, verbose_name='Порядок')
     is_completed = models.BooleanField(default=False, verbose_name='Завершён')
     completed_by = models.ForeignKey(Employee, on_delete=models.SET_NULL, null=True, blank=True, related_name='completed_stages', verbose_name='Завершил')
@@ -219,6 +258,29 @@ class ProjectStage(models.Model):
         verbose_name = 'Этап проекта'
         verbose_name_plural = 'Этапы проекта'
         ordering = ['order', 'id']
+
+
+class ProjectFloor(models.Model):
+    """Этаж — floor-based work unit, separate from stages."""
+    project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='floors', verbose_name='Проект')
+    floor_number = models.IntegerField(verbose_name='Номер этажа')
+    price = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name='Оплата за этаж (тенге)')
+    is_completed = models.BooleanField(default=False, verbose_name='Завершён')
+    completed_by = models.ForeignKey(Employee, on_delete=models.SET_NULL, null=True, blank=True, related_name='completed_floors', verbose_name='Завершил')
+    completed_at = models.DateTimeField(null=True, blank=True, verbose_name='Дата завершения')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def name(self):
+        return f"Этаж {self.floor_number}"
+
+    def __str__(self):
+        return f"{self.project.name} — Этаж {self.floor_number}"
+
+    class Meta:
+        verbose_name = 'Этаж проекта'
+        verbose_name_plural = 'Этажи проекта'
+        ordering = ['floor_number']
 
 
 class FineType(models.Model):
@@ -296,8 +358,13 @@ class Fine(models.Model):
             return self.fine_type
 
     def save(self, *args, **kwargs):
-        if not self.amount and self.fine_type in self.FINE_AMOUNTS:
-            self.amount = self.FINE_AMOUNTS[self.fine_type]
+        if not self.amount:
+            try:
+                ft = FineType.objects.get(code=self.fine_type)
+                self.amount = ft.amount
+            except FineType.DoesNotExist:
+                if self.fine_type in self.FINE_AMOUNTS:
+                    self.amount = self.FINE_AMOUNTS[self.fine_type]
         super().save(*args, **kwargs)
 
     def __str__(self):
